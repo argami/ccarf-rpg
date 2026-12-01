@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HTML = ROOT / "demo" / "ccarf-arena-demo.html"
 COLS_JSON = Path("/Users/argami/.hermes/cache/scratch/mapa_cols.json")
-OUT_HTML = ROOT / "demo" / "mapa.html"
-OUT_JSON = ROOT / "demo" / "mapa.json"
+OUT_HTML = ROOT / "demo" / "map.html"
+OUT_JSON = ROOT / "demo" / "map.json"
 
 # --- parámetros de la propuesta (todo lo que se puede discutir) -------------
 TOWN_R = 30          # radio de la ciudad protegida alrededor de cada posada
