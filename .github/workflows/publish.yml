@@ -1,8 +1,8 @@
-name: publicar
+name: publish
 
-# Cada push a main reconstruye el juego y lo publica en gh-pages.
-# La web se sirve desde ahí (Settings > Pages), así que este job es la única
-# vía por la que cambia lo que ve la gente.
+# Every push to main rebuilds the game and publishes it to gh-pages.
+# The site is served from there (Settings > Pages), so this job is the only
+# path by which what people see changes.
 
 on:
   push:
@@ -16,55 +16,55 @@ permissions:
   contents: write
 
 concurrency:
-  group: publicar
+  group: publish
   cancel-in-progress: true
 
 jobs:
-  publicar:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Traer el código
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Construir el juego
+      - name: Build the game
         run: |
           python tools/build_arena.py
           python tools/make_site.py
 
-      - name: Comprobar que el build no salió vacío
+      - name: Sanity-check the build
         run: |
           test -s site/juego.html
           test -s site/index.html
           test -f site/.nojekyll
           n=$(ls site/models/*.glb | wc -l)
-          echo "modelos publicados: $n"
+          echo "models published: $n"
           test "$n" -ge 20
 
-      - name: Traer gh-pages al lado
+      - name: Fetch gh-pages
         uses: actions/checkout@v4
         with:
           ref: gh-pages
-          path: publicar
+          path: published
 
-      - name: Volcar la web en gh-pages
+      - name: Stage the site
         run: |
-          rsync -a --delete --exclude .git site/ publicar/
+          rsync -a --delete --exclude .git site/ published/
 
-      - name: Publicar si hay algo nuevo
+      - name: Publish if anything changed
         run: |
-          cd publicar
+          cd published
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
-            echo "la web ya estaba al día"
+            echo "the site was already up to date"
             exit 0
           fi
-          git commit -q -m "Web: build de ${GITHUB_SHA::7}"
+          git commit -q -m "Web: build of ${GITHUB_SHA::7}"
           git push -q origin gh-pages
-          echo "publicado ${GITHUB_SHA::7}"
+          echo "published ${GITHUB_SHA::7}"
