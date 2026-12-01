@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Plaza central: suelo de mármol y castillo en el centro.
+"""Central plaza: marble floor and a castle in the middle.
 
-Se aplica después de inns_patch. Mueve la posada de la plaza al borde del
-enlosado (el centro lo ocupa el castillo) y recoloca el punto de salida.
+Applied after inns_patch. It moves the plaza inn to the edge of the paving
+(the castle takes the centre) and relocates the starting point.
 """
 
 PLAZA_JS = r"""
@@ -186,11 +186,11 @@ def apply(html: str) -> str:
         assert old in out, "plaza: no encontrado " + old[:70]
         out = out.replace(old, new, 1)
 
-    # el castillo ocupa el centro: la posada de la plaza se va al borde
+    # the castle takes the centre: the plaza inn moves to the edge
     swap("{id:'P0', zone:0, nombre:'Posada de la Plaza',   x:0,   z:0},",
          "{id:'P0', zone:0, nombre:'Posada de la Plaza',   x:0,   z:32},")
 
-    # construir plaza y castillo justo antes de las posadas
+    # build plaza and castle right before the inns
     swap("// ================= posadas =================",
          PLAZA_JS + "\n// ================= posadas =================")
 

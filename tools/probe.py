@@ -1,38 +1,38 @@
 #!/usr/bin/env python3
-"""Banco de pruebas del juego: un solo script para todo.
+"""Game test bench: a single script for everything.
 
-Levanta un servidor local, abre el juego en Chromium, crea un personaje y
-ejecuta los pasos que le pases, en orden. Los pasos se repiten cuantas veces
-quieras y se ejecutan de izquierda a derecha.
+Spins up a local server, opens the game in Chromium, creates a character and
+runs the steps you pass in, in order. Steps repeat as many times as you like
+and run left to right.
 
-  --tp X Z          teletransporta al jugador (espera 1,5 s a que cargue la zona)
-  --look YAW        orienta la cámara (radianes; 0 mira a -Z)
-  --js "EXPR"       evalúa una expresión JS dentro de la página e imprime el resultado
-  --walk W SEG      mantiene la tecla W pulsada SEG segundos
-  --wait SEG        espera
-  --click X Y       clic en coordenadas de pantalla (pointerdown + pointerup)
-  --shot NOMBRE     guarda una captura en $SCRATCH/NOMBRE.png (o en --out)
-  --duel-close      cierra el duelo si hay uno abierto (para que no tape la captura)
+  --tp X Z          teleports the player (waits 1.5 s for the zone to load)
+  --look YAW        aims the camera (radians; 0 looks at -Z)
+  --js "EXPR"       evaluates a JS expression inside the page and prints the result
+  --walk W SEG      holds the W key down for SEG seconds
+  --wait SEG        waits
+  --click X Y       clicks at screen coordinates (pointerdown + pointerup)
+  --shot NAME       saves a capture to $SCRATCH/NAME.png (or to --out)
+  --duel-close      closes the duel if one is open (so it does not cover the capture)
 
-Ejemplos:
-  # una sola pregunta
+Examples:
+  # a single question
   mise exec python@3.14.6 -- python tools/probe.py --js "__dbg.me.pos.toArray()"
 
-  # cruzar el puente y fotografiarlo
+  # cross the bridge and photograph it
   mise exec python@3.14.6 -- python tools/probe.py \
       --tp -123 -145 --look 0.94 --js "__dbg.mundo.suelo(-123,-145)" \
       --walk w 4 --shot puente
 
-  # ¿hay algo bloqueando en un punto?
+  # is anything blocking at a given point?
   mise exec python@3.14.6 -- python tools/probe.py \
       --js "__dbg.cols.filter(c=>Math.hypot(c.x+123.6,c.z+144.9)<3).length"
 
-Opciones de arranque:
-  --source demo|site   qué HTML sirve (por defecto demo, el recién construido)
-  --player ID          fuerza otro identificador (por defecto, el de .probe-id)
-  --out DIR            carpeta de las capturas (por defecto el scratch de Hermes)
-  --headed             abre la ventana en vez de headless
-  --timeout SEG        límite global (por defecto 180)
+Startup options:
+  --source demo|site   which HTML to serve (demo by default, the freshly built one)
+  --player ID          forces a different identifier (by default, the one in .probe-id)
+  --out DIR            capture folder (Hermes scratch by default)
+  --headed             opens the window instead of running headless
+  --timeout SEG        global limit (180 by default)
 """
 
 import argparse
@@ -53,8 +53,8 @@ ID_FILE = os.path.join(ROOT, ".probe-id")
 
 
 def probe_id(force=None):
-    """Un solo identificador para todas las pruebas: se genera la primera vez y
-    se reutiliza siempre, para no dejar nombres huérfanos en partidas y presencia."""
+    """A single identifier for all tests: generated on first use and reused
+    forever after, so no orphan names are left behind in saves and presence."""
     if force:
         return force
     if os.path.exists(ID_FILE):
@@ -69,10 +69,10 @@ def probe_id(force=None):
 
 
 def serve(source):
-    """Servidor estático en un puerto libre; devuelve (proceso, url)."""
+    """Static server on a free port; returns (process, url)."""
     folder, page = SRC[source]
     if not os.path.exists(os.path.join(folder, page)):
-        sys.exit("no existe %s/%s — construye antes con tools/build_arena.py" % (folder, page))
+        sys.exit("%s/%s does not exist — build first with tools/build_arena.py" % (folder, page))
     import socket
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -88,17 +88,17 @@ def serve(source):
         except Exception:
             time.sleep(0.1)
     proc.terminate()
-    sys.exit("el servidor local no arrancó")
+    sys.exit("the local server did not start")
 
 
 def boot(pg, player, timeout_ms=45000):
-    """Espera a que acabe la pantalla de carga: o ya está en el reino (partida
-    recuperada del localStorage) o aparece el portal para crear personaje."""
+    """Waits for the loading screen to finish: either you are already in the kingdom
+    (save recovered from localStorage) or the portal to create a character shows up."""
     pg.wait_for_function(
         "(()=>{const l=document.getElementById('load');"
         "return !l || l.classList.contains('off');})()", timeout=timeout_ms)
     if pg.evaluate("!!(window.__sel && __sel.estado2 && __sel.estado2().jugando)"):
-        print("[boot] partida recuperada del navegador", flush=True)
+        print("[boot] save recovered from the browser", flush=True)
         pg.wait_for_timeout(2500)
         for sel in ("#ccClose", "#close", "#ok"):
             try:
@@ -115,8 +115,8 @@ def boot(pg, player, timeout_ms=45000):
     pg.fill("#cgName", player)
     pg.click("#cgGo")
     pg.wait_for_function("window.__dbg && __dbg.me", timeout=timeout_ms)
-    pg.wait_for_timeout(4000)                      # modelos y primera zona
-    for sel in ("#ccClose", "#close", "#ok"):     # cierra el modal del código
+    pg.wait_for_timeout(4000)                      # models and first zone
+    for sel in ("#ccClose", "#close", "#ok"):     # closes the code modal
         try:
             pg.eval_on_selector(sel, "e=>e.click()")
         except Exception:
@@ -127,26 +127,26 @@ def boot(pg, player, timeout_ms=45000):
 def main(argv):
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--source", default="demo", choices=sorted(SRC))
-    ap.add_argument("--player", default=None, help="por defecto, el único identificador de pruebas")
+    ap.add_argument("--player", default=None, help="by default, the single test identifier")
     ap.add_argument("--out", default=SCRATCH)
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--timeout", type=float, default=180)
     ap.add_argument("--tp", nargs=2, action="append", metavar=("X", "Z"))
     ap.add_argument("--look", type=float, action="append")
     ap.add_argument("--js", action="append", default=[])
-    ap.add_argument("--walk", nargs=2, action="append", metavar=("TECLA", "SEG"))
+    ap.add_argument("--walk", nargs=2, action="append", metavar=("KEY", "SEG"))
     ap.add_argument("--wait", type=float, action="append")
     ap.add_argument("--click", nargs=2, action="append", metavar=("X", "Y"))
     ap.add_argument("--shot", action="append", default=[])
     ap.add_argument("--duel-close", action="store_true")
-    ap.add_argument("--shot-boot", default=None, metavar="NOMBRE",
-                    help="captura la pantalla de carga antes de entrar")
-    ap.add_argument("--code", default=None, metavar="CODIGO",
-                    help="siembra un código en localStorage antes de cargar "
-                         "(prueba el camino 'ya tengo partida')")
+    ap.add_argument("--shot-boot", default=None, metavar="NAME",
+                    help="captures the loading screen before entering")
+    ap.add_argument("--code", default=None, metavar="CODE",
+                    help="seeds a code into localStorage before loading "
+                         "(tests the 'I already have a save' path)")
 
-    # los pasos se ejecutan en el orden en que aparecen en la línea de órdenes:
-    # argparse los agruparía por tipo, así que la secuencia se lee de argv
+    # steps run in the order they appear on the command line:
+    # argparse would group them by type, so the sequence is read from argv
     args = ap.parse_args(argv)
     i, cola = 0, []
     while i < len(argv):
@@ -176,8 +176,8 @@ def main(argv):
             errores = []
             pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
             t0 = time.time()
-            # con --shot-boot no se espera al evento load: el módulo usa
-            # top-level await y el load llega cuando ya se ve el portal
+            # with --shot-boot we do not wait for the load event: the module uses
+            # top-level await and load fires once the portal is already visible
             pg.goto(url, wait_until="commit" if args.shot_boot else "load")
             quien = probe_id(args.player)
             print("[id] " + quien, flush=True)
@@ -192,7 +192,7 @@ def main(argv):
 
             for nombre, vals in cola:
                 if time.time() - t0 > args.timeout:
-                    print("[probe] límite de %.0f s alcanzado" % args.timeout, flush=True)
+                    print("[probe] limit of %.0f s reached" % args.timeout, flush=True)
                     break
                 if nombre == "--tp":
                     x, z = float(vals[0]), float(vals[1])
@@ -235,7 +235,7 @@ def main(argv):
                 except Exception:
                     pass
             if errores:
-                print("[errores JS] " + " | ".join(errores[:3]), flush=True)
+                print("[JS errors] " + " | ".join(errores[:3]), flush=True)
             b.close()
     finally:
         srv.terminate()

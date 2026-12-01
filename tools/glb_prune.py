@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Adelgaza los GLB de Ultimate Monsters: deja solo los clips que usa la arena.
+"""Slims the Ultimate Monsters GLBs: keeps only the clips the arena uses.
 
-Reconstruye el GLB conservando únicamente los accessors referenciados (mallas,
-skin y las animaciones elegidas), así que también se lleva por delante el
-peso muerto de las animaciones descartadas.
+Rebuilds the GLB keeping only the referenced accessors (meshes, skin and the
+chosen animations), so it also sheds the dead weight of the discarded
+animations.
 
-Uso: mise exec python@3.14.6 -- python tools/glb_prune.py
+Usage: mise exec python@3.14.6 -- python tools/glb_prune.py
 """
 import json
 import os
@@ -45,14 +45,14 @@ def prune(path, dst):
     gj, blob = read_glb(path)
 
     g = gj.get("extensionsUsed")
-    # 1) animaciones que se quedan
+    # 1) animations that stay
     anims = [a for a in gj.get("animations", [])
              if any(k in (a.get("name") or "").lower() for k in KEEP)]
     if not anims:
         anims = gj.get("animations", [])[:1]
     gj["animations"] = anims
 
-    # 2) accessors vivos
+    # 2) live accessors
     used = set()
     for mesh in gj.get("meshes", []):
         for pr in mesh["primitives"]:
@@ -72,13 +72,13 @@ def prune(path, dst):
     new_blob = bytearray()
     views = []
 
-    # 3) un bufferView por accessor, empaquetado
+    # 3) one bufferView per accessor, packed
     for i in sorted(used):
         acc = dict(old_acc[i])
         bv = gj["bufferViews"][acc["bufferView"]]
         start = bv.get("byteOffset", 0)
         length = bv["byteLength"]
-        # un accessor puede leer un trozo del view; se recorta si es posible
+        # an accessor may read a slice of the view; trim it when possible
         stride = bv.get("byteStride")
         comp = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}[acc["componentType"]]
         ncomp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]

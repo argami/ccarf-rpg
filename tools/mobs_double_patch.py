@@ -1,5 +1,5 @@
-"""El doble de criaturas por territorio, tres tallas (1, 2 y 3 preguntas) y
-las posadas mucho más lejos del castillo."""
+"""Twice the creatures per territory, three sizes (1, 2 and 3 questions) and
+the inns much further from the castle."""
 
 VIEJO_PLAN = """function planZona(z){
   const t = TERRITORIOS[z.id] || [];
@@ -48,16 +48,16 @@ function planZona(z){
 
 
 def apply(out):
-    # 1) el doble de criaturas y tres tallas
+    # 1) twice the creatures and three sizes
     if VIEJO_PLAN in out:
         out = out.replace(VIEJO_PLAN, NUEVO_PLAN, 1)
 
-    # 2) cuántas preguntas pide cada criatura según su tamaño
+    # 2) how many questions each creature asks depending on its size
     out = out.replace("  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n",
                       "  mob.qs = d.h >= 4 ? 3 : d.h >= 2.4 ? 2 : 1;   // preguntas según la talla\n"
                       "  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n", 1)
 
-    # 3) el duelo pregunta las que toquen y se gana con la mitad más uno
+    # 3) the duel asks the right number and is won with half plus one
     out = out.replace("""  const preguntas = [];
   for(let i=0;i<3;i++){""",
 """  const preguntas = [];
@@ -73,7 +73,7 @@ def apply(out):
     out = out.replace("if(D.i >= 3 || D.aciertos >= 2) terminar(D.aciertos >= 2 ? 'gana' : 'pierde');",
                       "if(D.i >= D.nPreg || D.aciertos >= D.necesarias) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');", 1)
 
-    # 4) las posadas, mucho más atrás
+    # 4) the inns, much further back
     for a, b in (
         ("{id:'P1', zone:1, nombre:'Posada de la Pradera', x:0,   z:182}",
          "{id:'P1', zone:1, nombre:'Posada de la Pradera', x:0,   z:420}"),

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""La vida vuelve sola: sin esto, perder un duelo te dejaba tocado para siempre.
-En las ciudades el descanso es mucho más rápido, que es lo que uno espera de una posada."""
+"""Health comes back on its own: without this, losing a duel left you hurt forever.
+In cities rest is much faster, which is what one expects from an inn."""
 
 BLOQUE = r"""
 // ---------------- vida: se recupera con el tiempo

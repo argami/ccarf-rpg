@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Selector de personaje con el pack KayKit Character Pack: Adventurers (CC0).
+"""Character picker using the KayKit Character Pack: Adventurers (CC0).
 
-Sustituye el menú de cosméticos por piezas (armadura/visor/capa/sombrero/arma),
-que no encajaban con un modelo ya vestido, por una elección de personaje real:
-caballero, bárbaro, pícaro encapuchado y mago. Cada uno trae su propio equipo y
-sus 76 animaciones, así que se cargan con texturas originales (sin teñir) y el
-cambio en el menú reemplaza el modelo en caliente, sin recargar la página.
+Replaces the piece-by-piece cosmetics menu (armour/visor/cape/hat/weapon), which
+did not fit an already dressed model, with a real character choice: knight,
+barbarian, hooded rogue and mage. Each one brings its own gear and
+its 76 animations, so they load with their original textures (untinted) and a
+change in the menu swaps the model on the fly, without reloading the page.
 """
 
 
@@ -17,13 +17,13 @@ PERSONAJES = """const PERSONAJES = [
 ];
 """
 
-# --- 1. modelo base: el caballero en vez del esqueleto ---------------------
+# --- 1. base model: the knight instead of the skeleton ---------------------
 DATA_OLD = "const DATA = 'models/kk_warrior.glb';"
 DATA_NEW = ("const DATA = 'models/adv_knight.glb';\n"
             "// los modelos del pack miran hacia +Z; el mundo razona en -Z\n"
             "const GIRO = Math.PI;")
 
-# --- 2. spawn(): no teñir los modelos que ya traen texturas ----------------
+# --- 2. spawn(): do not tint models that already bring textures ------------
 TINT_OLD = """  root.traverse(
     o=>{
     if(o.isMesh){
@@ -58,7 +58,7 @@ SPAWN_TINT_NEW = """  root.traverse(o=>{
 ME_OLD = "const me = spawn('tú', '#c86a52',"
 ME_NEW = "const me = spawn('tú', null,"
 
-# --- 3. HTML del menú -----------------------------------------------------
+# --- 3. menu HTML ---------------------------------------------------------
 HTML_OLD = """    <label>ARMADURA</label>
     <div class="swatches" id="cgSw"></div>
 
@@ -86,7 +86,7 @@ HTML_NEW = """    <label>PERSONAJE</label>
 SUB_OLD = """    <p class="sub">Elige nombre, aspecto y en qué posada despiertas.</p>"""
 SUB_NEW = """    <p class="sub">Elige nombre, personaje y en qué posada despiertas.</p>"""
 
-# --- 4. constantes JS -----------------------------------------------------
+# --- 4. JS constants ------------------------------------------------------
 CONST_OLD = """const ASPECTOS = ['#c86a52','#5b8fd0','#5ec27a','#e0b64a','#9d7bd8','#d8d2c0','#c86fa0'];
 const VISORES = ['#8fe3ff','#ffd166','#ff7b7b','#b6ff9e','#c9a7ff','#ffffff'];
 const CAPAS   = ['#00000000','#7a2f2f','#2f4f7a','#3d6b3d','#6a4a9a','#8a7440'];
@@ -109,7 +109,7 @@ let personajeElegido = PERSONAJES[iPj].id, alturaElegida = ALTURAS[iAlt][0];"""
 ASPECTO_OLD = "let aspectoElegido = ASPECTOS[iArm];\n"
 ASPECTO_NEW = ""
 
-# --- 5. pickers del menú --------------------------------------------------
+# --- 5. menu pickers ------------------------------------------------------
 PICK_OLD = """  const sw = document.getElementById('cgSw');
   ASPECTOS.forEach((c,i)=>{
     const b = document.createElement('div');
@@ -157,7 +157,7 @@ PICK2_NEW = """  mkOpciones('cgPers',   PERSONAJES.map(p=>[p.id, p.nombre]),
              v=>{ personajeElegido = v; cambiarPersonaje(v); }, personajeElegido);
   mkOpciones('cgAltura', ALTURAS,     v=> alturaElegida   = v, alturaElegida);"""
 
-# --- 6. aplicarAvatar(): solo altura; los cosméticos ya no existen --------
+# --- 6. aplicarAvatar(): height only; the cosmetics are gone --------------
 APLICAR_OLD_START = "function aplicarAvatar(){"
 APLICAR_OLD_END = "function pintarAvatar(){"
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Optimiza los GLB del Bestiary y genera variantes de color por dominio.
+"""Optimizes the Bestiary GLBs and generates color variants per domain.
 
-- Reduce texturas: baseColor -> JPEG 1024, normal/ORM -> PNG 512, emissive -> JPEG 256.
-- Sustituye el baseColor por las variantes _1/_2/_3 del pack.
-- Reconstruye el GLB (chunks JSON + BIN) para no arrastrar los bufferViews viejos.
+- Shrinks textures: baseColor -> JPEG 1024, normal/ORM -> PNG 512, emissive -> JPEG 256.
+- Swaps the baseColor for the _1/_2/_3 variants from the pack.
+- Rebuilds the GLB (JSON + BIN chunks) so the old bufferViews do not tag along.
 
-Uso:  mise exec python@3.14.6 -- python tools/bestiary_opt.py
-Salida: assets/quaternius/opt/<modelo>_v<n>.glb
+Usage:  mise exec python@3.14.6 -- python tools/bestiary_opt.py
+Output: assets/quaternius/opt/<model>_v<n>.glb
 """
 import io
 import json
@@ -23,12 +23,12 @@ SRC = os.path.join(
 )
 OUT = os.path.join(ROOT, "assets/quaternius/opt")
 
-# tamaño objetivo por tipo de mapa
+# target size per map type
 LIMITS = {
     "basecolor": (1024, "JPEG"),
-    "normal": None,      # se descarta: estilo plano, no compensa el peso
+    "normal": None,      # dropped: flat style, not worth the weight
     "orm": (128, "PNG"),
-    "emissive": None,    # se descarta: los ojos ya brillan con el emisivo plano
+    "emissive": None,    # dropped: the eyes already glow with the flat emissive
 }
 
 
@@ -71,7 +71,7 @@ def classify(name):
 
 
 def drop_texture(gj, kind):
-    """Quita del material las referencias a una textura descartada."""
+    """Removes references to a dropped texture from the material."""
     m = gj["materials"][0]
     if kind == "normal":
         m.pop("normalTexture", None)
@@ -87,7 +87,7 @@ FLAT = {"normal": (128, 128, 255), "emissive": (0, 0, 0)}
 def optimize_image(raw, kind):
     spec = LIMITS[kind]
     if spec is None:
-        # píxel plano: mantiene el índice de textura válido y no pesa nada
+        # flat pixel: keeps the texture index valid and weighs nothing
         im = Image.new("RGBA", (2, 2), FLAT[kind] + (255,))
         buf = io.BytesIO()
         im.save(buf, "PNG", optimize=True)
@@ -108,7 +108,7 @@ def optimize_image(raw, kind):
 
 
 def build(model, variant=None, texdir=None):
-    """Devuelve (glb_bytes, stats). variant None = baseColor original del GLB."""
+    """Returns (glb_bytes, stats). variant None = the GLB's original baseColor."""
     gj, binc = read_glb(os.path.join(SRC, "Exports/GLB (Godot-Unreal)", f"{model}.glb"))
     img_views = {im["bufferView"] for im in gj.get("images", [])}
     keep = [i for i, bv in enumerate(gj["bufferViews"]) if i not in img_views]

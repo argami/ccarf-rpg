@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Separa el registro de la carga del mundo.
+"""Separates character creation from world loading.
 
-Durante el registro sólo existe el personaje sobre un plinto: ni terreno, ni
-posadas, ni plaza, ni río. Todo eso se construye al pulsar ENTRAR, dentro de
-`construirMundo()`. La cámara durante el registro es un retrato cerrado.
+During creation only the character on a plinth exists: no terrain, no inns, no
+plaza, no river. All of that is built when you press ENTER, inside
+`construirMundo()`. The camera during creation is a tight portrait.
 """
 
 CALLS = ["construirPlaza();", "construirCastillo();", "construirPosadas();",
@@ -54,7 +54,7 @@ ENTER = r"""
 
 
 def apply(s: str) -> str:
-    # 1) las piezas del mundo se llaman dentro de construirMundo, no al cargar
+    # 1) the world pieces are called inside construirMundo, not at load time
     if "mundoListo" not in s:
         s = s.replace("function construirMundo(){",
                       "let mundoListo = false;\nfunction construirMundo(){", 1)
@@ -67,7 +67,7 @@ def apply(s: str) -> str:
         s = s.replace("function construirMundo(){\n",
                       "function construirMundo(){\n" + body, 1)
 
-    # 2) retrato: el avatar posa sobre el plinto, en el origen
+    # 2) portrait: the avatar poses on the plinth, at the origin
     old_paint = """  const z = ZONAS_INICIO.find(x=>x.id === zonaElegida);
   const p = INNS[z.id - 1];
   me.pos.set(p.x + 7, 0, p.z + 17);
@@ -81,7 +81,7 @@ def apply(s: str) -> str:
     assert old_paint in s, "no encuentro pintarAvatar"
     s = s.replace(old_paint, new_paint, 1)
 
-    # 3) cámara: retrato cerrado mientras no se juega
+    # 3) camera: tight portrait while not playing
     old_cam = """  const groundY = h(me.pos.x, me.pos.z);
   const target = new THREE.Vector3(me.pos.x, groundY + 1.75, me.pos.z);
   const cp = Math.cos(camPitch);
@@ -101,7 +101,7 @@ def apply(s: str) -> str:
     assert old_cam in s, "no encuentro el bloque de cámara"
     s = s.replace(old_cam, new_cam, 1)
 
-    # 4) el plinto existe desde el principio; al entrar se retira y se alza el mundo
+    # 4) the plinth exists from the start; on entry it is removed and the world rises
     if "prevStage" not in s:
         marker = "pintarAvatar();\n\n// ---------------- entrada"
         assert marker in s
@@ -112,7 +112,7 @@ def apply(s: str) -> str:
         assert anchor in s
         s = s.replace(anchor, anchor + ENTER, 1)
 
-    # 5) el retrato se centra en el espacio libre que deja el panel
+    # 5) the portrait is centred in the free space the panel leaves
     old_render = "  cam.position.copy(camPos); cam.lookAt(camLook);"
     new_render = '''  if (eRetrato) {
     try {
@@ -129,7 +129,7 @@ def apply(s: str) -> str:
     assert old_render in s, "no encuentro el render de cámara"
     s = s.replace(old_render, new_render, 1)
 
-    # 6) en el registro no se actualiza nada del mundo: ni bichos, ni bots, ni duelos
+    # 6) during creation nothing in the world updates: no mobs, no bots, no duels
     for bloque in ("mobs.forEach(", "bots.forEach("):
         s = s.replace("  " + bloque, "  if (jugando) " + bloque)
 

@@ -1,14 +1,14 @@
-"""Deteccion gradual, perdida real de rastro y aviso `<<< · >>>` en pantalla.
+"""Gradual detection, real loss of trail and an on-screen `<<< · >>>` warning.
 
-Antes la criatura te veia al cruzar un radio seco (14 m / 20 jefes) y te
-perseguia hasta radio+40 = 54 m sin soltarte nunca en la practica. Ahora:
+Before, the creature spotted you on crossing a dry radius (14 m / 20 bosses) and
+chased you up to radius+40 = 54 m without ever letting go in practice. Now:
 
-  · sospecha: dentro de 2,4 radios (33,6 m / 48 m) acumula atencion mas deprisa
-    cuanto mas cerca estas; a 14 m tarda ~0,9 s, en el borde ~3,8 s. Fuera de
-    ese radio la atencion baja y la criatura vuelve a pasear.
-  · pierde el rastro al pasar de 1,9 radios (26,6 m / 38 m), no a 54.
-  · aviso `<<< personaje >>>` a los lados del personaje, de gris a rojo segun
-    lo cerca que este la criatura mas cercana, y otra vez gris al alejarte.
+  · suspicion: within 2.4 radii (33.6 m / 48 m) it builds attention faster the
+    closer you are; at 14 m it takes ~0.9 s, at the edge ~3.8 s. Outside
+    that radius attention drops and the creature goes back to wandering.
+  · it loses the trail past 1.9 radii (26.6 m / 38 m), not at 54.
+  · `<<< character >>>` warning at the character's sides, from grey to red by
+    how close the nearest creature is, and grey again as you move away.
 """
 
 OLD_CONST = "const AGGRO = 14, AGGRO_JEFE = 20, ALCANCE = 3.1, PIERDE = 40;"
@@ -95,11 +95,11 @@ NEW_AI = """    const radio = m.boss ? AGGRO_JEFE : AGGRO;
       m.aggro = false; m.cool = 4; m.target = null; m.sospecha = 0; m.aviso = false; m.calma = true;
     }"""
 
-# --- la criatura mira a donde va y te mira a ti al verte ---------------------
+# --- the creature looks where it goes and looks at you when it sees you ------
 OLD_GIRO = "m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(vx, vz) + Math.PI, dt, 6);"
 NEW_GIRO = "m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(vx, vz), dt, 6);"
 
-# --- al plantarse delante de ti, el combate empieza solo ---------------------
+# --- once it plants itself in front of you, the fight starts on its own ------
 OLD_PLANTA = """      // se planta delante y espera: el combate lo empieza el jugador con un clic
       setAct(m, 'Idle');
       m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(dx, dz) + Math.PI, dt, 4);
@@ -120,7 +120,7 @@ NEW_CAMINA = """    // 0,3 de holgura: si no, la criatura oscila justo en el bor
 OLD_TOAST = "toast.textContent = near.m.name + ' — pulsa E para retarlo';"
 NEW_TOAST = "toast.textContent = near.m.name + ' te ha visto';"
 
-# --- clicar a otro jugador ya lo reta ----------------------------------------
+# --- clicking another player now challenges them -----------------------------
 OLD_CLIC = """  sel = objetivoEn(e.clientX, e.clientY);
   pintarSel();
   // el clic solo enseña la ficha; para pelear, el boton del cuadro o la E"""
@@ -155,7 +155,7 @@ def _toast(out):
     return out.replace(OLD_TOAST, NEW_TOAST, 1)
 
 
-# --- la ficha de una criatura no lleva boton: pelear es cosa de la E --------
+# --- a creature's panel has no button: fighting is E's job -------------------
 OLD_BOTON = """  boton.textContent = sel.kind === 'mob' ? 'pelear' : 'retar';
   boton.disabled = G.inDuel || G.dead || !aTiro;
   boton.title = aTiro ? '' : 'demasiado lejos: acércate para poder pelear';"""
@@ -201,7 +201,7 @@ def apply(out):
     assert "</style>" in out, "agro: sin </style>"
     out = out.replace("</style>", CSS + "</style>", 1)
 
-    # aviso por fotograma, junto al resto del HUD
+    # per-frame warning, next to the rest of the HUD
     assert "  campoAvisoNivel();\n" in out, "agro: ancla del HUD no encontrada"
     out = out.replace("  campoAvisoNivel();\n",
                       "  campoAvisoNivel();\n  vigiaTick();\n", 1)

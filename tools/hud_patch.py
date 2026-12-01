@@ -1,5 +1,5 @@
-"""HUD de arriba a la izquierda: nivel en círculo, nombre, claudes con icono y
-el code a la derecha. Los monstruos ya no se llaman monedas."""
+"""Top-left HUD: level in a circle, name, claudes with an icon and the code on
+the right. Monsters are no longer called coins."""
 
 CSS = """  /* ---------- HUD: nivel, nombre, claudes ---------- */
   #hud .top{display:flex;align-items:center;gap:9px;margin-bottom:2px}
@@ -43,26 +43,26 @@ def apply(out):
     out = out.replace("</style>", CSS + "\n", 1)
     out = out.replace(VIEJO_HUD, NUEVO_HUD, 1)
 
-    # la zona pasa al minimapa
+    # the zone moves to the minimap
     out = out.replace('<div id="mini"></div>', '<div id="mini"></div>\n<div id="mmZona">D1 · AGENTES</div>', 1)
 
-    # sin zona en el HUD: nivel, nombre y claudes
+    # no zone in the HUD: level, name and claudes
     out = out.replace("  $('zone').textContent = zonaEtiqueta + '   ·   ' + G.coins + ' monedas';",
 """  const lvlEl = $('hLvl');   if(lvlEl) lvlEl.textContent = G.lvl;
   const nmEl  = $('hName');  if(nmEl)  nmEl.textContent = (me && me.nombre) || 'jugador';
   const coEl  = $('hCoins'); if(coEl)  coEl.textContent = G.coins;
   const znEl  = $('mmZona'); if(znEl)  znEl.textContent = zonaEtiqueta;""", 1)
 
-    # las monedas ahora se llaman claudes
+    # coins are now called claudes
     out = out.replace(" monedas", " claudes").replace(" moneda", " claude")
 
-    # PV en vez de VIDA, y la EXP sin el nivel delante
+    # HP instead of HEALTH, and EXP without the level in front
     out = out.replace('<span class="lbl">VIDA</span>', '<span class="lbl">PV</span>')
     out = out.replace('<span class="num">nivel 1 · 0/144</span>', '<span class="num">0/144</span>')
     out = out.replace("    (G.lvl>=NIVEL_TOPE ? 'nivel 5 · tope' : 'nivel '+G.lvl+' · '+Math.round(enNivel)+'/'+EXP_NIVEL);",
                       "    Math.round(enNivel) + '/' + EXP_NIVEL;")
 
-    # barras hasta los números y textos más oscuros
+    # bars up to the numbers and darker texts
     out = out.replace("#hud .row{display:grid;grid-template-columns:32px 1fr 96px",
                       "#hud .row{display:grid;grid-template-columns:26px 1fr auto")
     out = out.replace("#hud .lbl{color:#8d8272}", "#hud .lbl{color:#6d6353}")
@@ -70,7 +70,7 @@ def apply(out):
     out = out.replace("#mmZona{position:fixed;right:18px;top:24px;width:186px;text-align:center;z-index:23;\n          pointer-events:none;font-size:9px;letter-spacing:.15em;color:#f0e6ca;\n          text-shadow:0 1px 3px rgba(0,0,0,.95);opacity:.92}",
                       "#mmZona{position:fixed;right:18px;top:24px;width:186px;text-align:center;z-index:23;\n          pointer-events:none;font-size:9px;font-weight:600;letter-spacing:.15em;color:#3a2f1c;\n          text-shadow:0 1px 0 rgba(255,255,255,.35);opacity:.95}")
 
-    # el texto tiene que verse: caja algo más opaca, etiquetas legibles y dorados más hondos
+    # the text has to be readable: slightly more opaque box, legible labels and deeper golds
     out = out.replace("background:rgba(18,15,12,.62);", "background:rgba(14,12,10,.86);")
     out = out.replace("#hud .lbl{color:#6d6353}", "#hud .lbl{color:#c2b597;font-weight:400}")
     out = out.replace("#hud .num{color:#7b7160", "#hud .num{color:#d8cbb0")

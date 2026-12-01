@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Código de jugador y partida guardada en el mundo.
+"""Player code and saved game in the world.
 
-Flujo: portal con dos puertas (meter un código / crear personaje). Con código
-se baja la partida del Worker (`/p/<code>`) y se entra justo donde se quedó.
-Sin código, el registro genera uno nuevo —mismo alfabeto Crockford y mismo
-formato XXXXX-XXXXX que las flashcards— y lo enseña una sola vez.
+Flow: a gate with two doors (enter a code / create a character). With a code
+the save comes down from the Worker (`/p/<code>`) and you enter where you left
+off. Without one, character creation makes a new code —same Crockford alphabet
+and same XXXXX-XXXXX format as the flashcards— and shows it a single time.
 
-El estado se escribe cada pocos segundos si hay cambios, y una última vez en
-`pagehide` con keepalive para no perder el sitio al cerrar la pestaña.
+The state is written every few seconds if there are changes, and one last time
+on `pagehide` with keepalive so you do not lose your spot when the tab closes.
 """
 
 CSS = """  /* ---------- portal: código de jugador ---------- */
@@ -311,18 +311,18 @@ def apply(s: str) -> str:
         assert old in out, "save: no encontrado " + name
         out = out.replace(old, new, 1)
 
-    # CSS y HTML del portal
+    # gate CSS and HTML
     swap("  /* ---------- creación de personaje ---------- */", CSS + "  /* ---------- creación de personaje ---------- */", "css")
     swap('<div id="chargen">', HTML + '<div id="chargen">', "html portal")
 
-    # la creación ya no es la primera pantalla
+    # creation is no longer the first screen
     swap('<div id="chargen">', '<div id="chargen" class="off">', "chargen oculto")
 
-    # el JS nuevo se monta justo antes de la entrada al mundo
+    # the new JS is mounted right before the entry into the world
     swap("pintarAvatar();\n\n// ---------------- entrada",
          "pintarAvatar();\n" + JS + GATE_WIRING + "\n// ---------------- entrada", "js")
 
-    # entrarAlReino acepta destino guardado y guarda la partida
+    # entrarAlReino accepts a saved destination and stores the game
     swap("""  me.pos.set(p.x + 4, 0, p.z + 9);
   me.heading = Math.PI;
   me.root.rotation.y = Math.PI;""",
@@ -341,7 +341,7 @@ def apply(s: str) -> str:
   guardarPartida();
   alEntrar = null;""", "guardado al entrar")
 
-    # las teclas de movimiento no deben comerse lo que se escribe en un campo
+    # movement keys must not swallow what is typed into a field
     swap("""addEventListener('keydown', e=>{
   const k = KEYMAP[e.code]; if(!k) return;
   keys[k] = true; e.preventDefault();
@@ -353,16 +353,16 @@ addEventListener('keydown', e=>{
   keys[k] = true; e.preventDefault();
 }, true);""", "teclas vs campos de texto")
 
-    # estado global del destino y del código base del modelo arrancado
+    # global destination state and base code of the started model
     swap("let jugando = false;",
          "let jugando = false;\nlet alEntrar = null;\nlet PERSONAJE_BASE = 'knight';", "globals")
 
-    # la orientación se aplica con el desfase en todos los sitios
+    # the heading is applied with the offset everywhere
     n = out.count("me.root.rotation.y = me.heading;")
     assert n >= 2, "save: no encuentro las asignaciones de rumbo (%d)" % n
     out = out.replace("me.root.rotation.y = me.heading;", "me.root.rotation.y = me.heading + GIRO;")
 
-    # un sitio donde volver a leer tu código: el HUD, junto a la zona
+    # a place to read your code again: the HUD, next to the zone
     swap("""  <div id="zone">D1 · AGENTES</div>""",
          """  <div id="zone">D1 · AGENTES</div>
   <button id="myCode" title="tu código de jugador">CÓDIGO</button>""", "botón de código")
@@ -382,7 +382,7 @@ addEventListener('keydown', e=>{
   };
   if(copy) copy.onclick = ()=>{""", "cablear botón")
 
-    # cualquier acción relevante marca la partida como sucia
+    # any relevant action marks the game as dirty
     swap("function marcarSucio(){ sucio = true; }",
          """function marcarSucio(){ sucio = true; }
 function asegurarCodigo(){

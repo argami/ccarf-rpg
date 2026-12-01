@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Cambia el muñeco astronauta por los esqueletos de KayKit (ambiente de fantasía).
+"""Swaps the astronaut dummy for the KayKit skeletons (fantasy setting).
 
-El avatar humanoide venía de un GLB incrustado en base64 con rig Mixamo y pinta
-de astronauta. Aquí se sirve `models/kk_warrior.glb` (KayKit Character Pack),
-se normaliza su altura a 1,72 m y se deja que las animaciones caigan en
-Idle / Walking_A / Running_A por el `includes()` de clipBy.
+The humanoid avatar came from a GLB embedded in base64 with a Mixamo rig and an
+astronaut paint job. Here `models/kk_warrior.glb` is served (KayKit Character
+Pack), its height is normalised to 1.72 m and the animations are left to fall
+into Idle / Walking_A / Running_A through the `includes()` of clipBy.
 """
 
 DATA_OLD = "const DATA = 'models/player.glb';"

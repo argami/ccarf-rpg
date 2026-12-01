@@ -1,11 +1,11 @@
-"""Idioma de la interfaz: espanol o ingles, elegido al empezar y cambiable en
-cualquier momento desde el conmutador de la esquina.
+"""Interface language: Spanish or English, chosen at the start and changeable
+at any moment from the corner switch.
 
-No toca las preguntas, opciones ni explicaciones (ya vienen en ingles): los
-contenedores de la pregunta quedan fuera del traductor. Todo lo demas pasa por
-una tabla de pares es->en (tools/i18n.json) y se aplica con un observador, asi
-que vale igual para los textos fijos del HTML y para los que se pintan luego
-(toasts, ficha, resultado del duelo, registro...).
+It does not touch the questions, options or explanations (they already come in
+English): the question containers stay out of the translator. Everything else
+goes through an es->en pair table (tools/i18n.json) and is applied with an
+observer, so it works the same for the fixed HTML texts and for the ones painted
+later (toasts, panel, duel result, log...).
 """
 
 import json
@@ -174,7 +174,7 @@ def apply(out: str) -> str:
 
     ancla = 'const QS = new URLSearchParams(location.search);'
     if out.count(ancla) != 1:
-        raise SystemExit('language_patch: ancla JS x%d' % out.count(ancla))
+        raise SystemExit('language_patch: JS anchor x%d' % out.count(ancla))
     out = out.replace(ancla, js + '\n' + ancla)
     return out
 

@@ -1,7 +1,7 @@
-"""Repaso del combate: al terminar un duelo se abre un modal con las preguntas,
-lo que contestaste, la respuesta buena y la explicacion.
+"""Combat review: when a duel ends a modal opens with the questions,
+what you answered, the right answer and the explanation.
 
-Tambien sube el reloj de cada pregunta de 20 s a 60 s.
+It also raises each question's clock from 20 s to 60 s.
 """
 import sys
 
@@ -129,23 +129,23 @@ def apply(out: str) -> str:
     out = _sub(out, "</style>", CSS + "</style>", "css")
     out = _sub(out, '<div id="confirm">', HTML + '<div id="confirm">', "html")
 
-    # reloj: 60 s por pregunta
+    # clock: 60 s per question
     out = _sub(out, "const T_PREGUNTA = 20;", "const T_PREGUNTA = 60;", "reloj")
 
-    # guardar que contestaste en cada pregunta
+    # store what you answered on each question
     out = _sub(out,
         "  const c = D.preguntas[D.i];\n  const acierto = idx === c.c;",
         "  const c = D.preguntas[D.i];\n  D.mias = D.mias || []; D.mias[D.i] = idx;\n"
         "  const acierto = idx === c.c;",
         "mias")
 
-    # el repaso se arma con la copia del duelo que se acaba de cerrar
+    # the review is built from the copy of the duel just closed
     out = _sub(out, "  const d = D; D = null;", "  const d = D; D = null;\n  window.__rev = { d, res };", "rev")
 
-    # funcion del modal
+    # modal function
     out = _sub(out, "function confirmar(", JS + "\nfunction confirmar(", "js")
 
-    # abrir el repaso al cerrar el duelo (y tambien si te matan)
+    # open the review when the duel closes (and also if you get killed)
     out = _sub(out,
         "  try{ if(jugando) guardarPartida(); }catch(e){}   // el combate se guarda al momento",
         "  try{ abrirRevision(window.__rev); }catch(e){}\n"

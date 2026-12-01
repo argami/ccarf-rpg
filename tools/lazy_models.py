@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Saca los modelos del HTML y los carga por zonas bajo demanda.
+"""Takes the models out of the HTML and loads them per zone on demand.
 
-- Escribe cada GLB como fichero en demo/models/.
-- MON_SRC pasa a ser rutas, no data URIs.
-- La arena carga la fauna de una zona cuando te acercas y la retira al alejarte,
-  así el HTML baja de ~12 MB a unos cientos de KB.
+- Writes each GLB as a file under demo/models/.
+- MON_SRC becomes paths, not data URIs.
+- The arena loads a zone's wildlife as you come close and removes it as you
+  walk away, so the HTML drops from ~12 MB to a few hundred KB.
 """
 import base64
 import os
@@ -160,37 +160,37 @@ def apply(html: str) -> str:
     os.makedirs(MODELS, exist_ok=True)
     out = html
 
-    # 1) modelo del jugador a fichero
+    # 1) player model to a file
     m = re.search(r'const DATA = "data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)";', out)
     if m:
         raw = base64.b64decode(m.group(1))
         open(os.path.join(MODELS, "player.glb"), "wb").write(raw)
         out = out[:m.start()] + "const DATA = 'models/player.glb';" + out[m.end():]
 
-    # 2) monstruos a fichero
+    # 2) monsters to a file
     def repl(mo):
         mid, b64 = mo.group(1), mo.group(2)
         open(os.path.join(MODELS, f"{mid}.glb"), "wb").write(base64.b64decode(b64))
         return "'%s':'models/%s.glb'" % (mid, mid)
 
     out, n = re.subn(r"'([A-Za-z0-9]{8,12})':'data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)'", repl, out)
-    print(f"  modelos a fichero: {n + 1}")
+    print(f"  models written to file: {n + 1}")
 
-    # 3) plan por zona + carga bajo demanda
+    # 3) per-zone plan + on-demand loading
     i = out.index("function planMonstruos(){")
     j = out.index("async function cargarMonstruos(){")
     k = out.index("// ================= posadas =================")
-    out = out[:i] + out[j:j] + out[k:]        # quita planMonstruos y cargarMonstruos
+    out = out[:i] + out[j:j] + out[k:]        # removes planMonstruos and cargarMonstruos
     out = out[:i] + NEW_LOADER + "\n" + out[i:]
 
-    # 4) el bucle consulta las zonas
+    # 4) the loop queries the zones
     out = out.replace("""function frame(){
   const dt = Math.min(clock.getDelta(), .05);""",
                       """function frame(){
   const dt = Math.min(clock.getDelta(), .05);
   if(!SHOT) gestionarZonas();""", 1)
 
-    # 5) ya no se llama al cargador global
+    # 5) the global loader is no longer called
     out = out.replace("frame();\ncargarMonstruos();", "frame();\ngestionarZonas();", 1)
 
     return out

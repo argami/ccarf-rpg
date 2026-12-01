@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fuera los bots de relleno: el mundo lo pueblan jugadores reales.
+"""Out with the filler bots: the world is populated by real players.
 
-Había tres muñecos (mia, dani, rut) paseando en órbitas para que la plaza no
-estuviera vacía. Se eliminan: daban la impresión de gente conectada que no
-existía. El array `bots` se conserva vacío para no romper el depurador ni los
-ganchos de cámara que lo consultan.
+There used to be three puppets (mia, dani, rut) strolling in orbits so the plaza
+would not feel empty. They are removed: they gave the impression of connected
+people who did not exist. The `bots` array is kept empty so the debugger and the
+camera hooks that read it keep working.
 """
 
 BOTS_OLD = """const bots = [

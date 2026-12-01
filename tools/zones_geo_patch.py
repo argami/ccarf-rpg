@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""El mundo deja de ser cinco discos: los dominios pasan a ser regiones
-geográficas que reparten todo el terreno. La frontera es la mediatriz entre dos
-centros, deformada por ruido, así que cada punto del mapa cae en un dominio y no
-queda terreno "de nadie" alrededor.
+"""The world is no longer five discs: the domains become geographical
+regions that split up the whole terrain. The border is the perpendicular bisector
+between two centres, deformed by noise, so every point on the map falls in one
+domain and no "nobody's" land is left around.
 """
 
 NOISE = r"""

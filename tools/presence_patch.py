@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Otros jugadores de verdad: presencia por WebSocket.
+"""Real other players: presence over WebSocket.
 
-Antes el mundo estaba lleno de bots de relleno y se quitaron justo porque
-"al mundo solo entran jugadores de verdad". Pero sin canal en vivo cada uno
-veía su propio mundo: dos códigos distintos = dos partidas paralelas.
+The world used to be full of filler bots, and they were removed precisely because
+"only real players enter the world". But with no live channel, each player
+saw their own world: two different codes = two parallel games.
 
-Aquí se abre un WebSocket contra el Worker (`/reino/<zona>`, una sala por
-dominio) y se manda la posición cinco veces por segundo. El Worker reenvía a
-los demás, que aparecen con su personaje real, su nombre y su punto en el
-minimapa. Al cambiar de zona se cambia de sala; al caerse la conexión se
-reintenta con espera creciente.
+Here a WebSocket is opened against the Worker (`/reino/<zona>`, one room per
+domain) and the position is sent five times per second. The Worker relays it to
+the others, who show up with their real character, their name and their dot on
+the minimap. Changing zone means changing room; when the connection drops it
+retries with increasing backoff.
 
-El servidor no sabe quién eres: solo un id efímero por conexión y el nombre
-que hayas escrito. Nada de códigos, nada guardado.
+The server does not know who you are: only an ephemeral id per connection and the name
+you typed. No codes, nothing stored.
 """
 
 ANCHOR = "// ---------------- portal ----------------"
@@ -201,7 +201,7 @@ TICK_NEW = """  reinoTick(dt);                      // otros jugadores: interpol
     pl.mixer.update(dt);
   });"""
 
-# al volver al reino hay que reconectar (quizá cambió la sala)
+# coming back to the realm means reconnecting (the room may have changed)
 ENTRAR_OLD = """  if (!leerSync() || !leerSync().code) asegurarCodigo();
   guardarPartida();
   alEntrar = null;"""
@@ -226,4 +226,4 @@ if __name__ == "__main__":
     import pathlib
     p = pathlib.Path("demo/ccarf-arena-demo.html")
     p.write_text(apply(p.read_text()))
-    print("presencia aplicada")
+    print("presence applied")

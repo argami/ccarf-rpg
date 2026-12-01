@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Carga diferida del mundo: la creación de personaje no construye el terreno.
+"""Lazy loading of the world: character creation does not build the terrain.
 
-Mueve el bloque de geometría del mundo (terreno, caminos, flora, montañas) a
-una función que se ejecuta al entrar al reino, no al abrir la página. Las
-funciones puras (h, cauce, ZONES) se quedan disponibles desde el principio
-porque las necesita la previsualización del avatar.
+Moves the world geometry block (terrain, paths, flora, mountains) into a
+function that runs on entering the kingdom, not when the page opens. The pure
+functions (h, cauce, ZONES) stay available from the start because the avatar
+preview needs them.
 """
 
 START = "const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);"
@@ -23,7 +23,7 @@ def apply(html: str) -> str:
     j = out.index(END)
     block = out[i:j]
 
-    # h(), cauce() y RIVER_PTS se quedan globales: los necesita la previsualización
+    # h(), cauce() and RIVER_PTS stay global: the preview needs them
     try:
         r0 = block.index("// ================= río")
         r1 = block.index("const cSand")
@@ -31,7 +31,7 @@ def apply(html: str) -> str:
         block = block[:r0] + block[r1:]
     except ValueError:
         puro = ""
-    # las funciones de bioma también se necesitan fuera (HUD de zona)
+    # the biome functions are also needed outside (zone HUD)
     try:
         z0 = block.index("const ZONE_COL")
         z1 = block.index("const p = geo.attributes.position")
@@ -43,10 +43,10 @@ def apply(html: str) -> str:
     header = WRAPPER_HEAD + puro + "function construirMundo(){\n"
     out = out[:i] + header + block + "\n}\n" + out[j:]
 
-    # la fauna de las zonas espera a que exista el mundo
+    # zone wildlife waits for the world to exist
     out = out.replace("  if(!SHOT) gestionarZonas();", "  if(!SHOT && mundoListo) gestionarZonas();", 1)
 
-    # construir el mundo justo al entrar, antes de colocar al jugador
+    # build the world right on entry, before placing the player
     out = out.replace("""  jugando = true;
   document.body.classList.remove('enchg');""",
                       """  if(!mundoListo){ construirMundo(); mundoListo = true; }

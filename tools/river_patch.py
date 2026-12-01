@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Añade un río: cauce excavado en el terreno, agua y un puente de piedra.
+"""Adds a river: a channel carved into the terrain, water and a stone bridge.
 
-El cauce se hace restando altura en `h()`, así que el terreno, la vegetación y
-las criaturas se adaptan solas. El agua es una cinta que sigue la curva.
+The channel is made by subtracting height in `h()`, so terrain, vegetation and
+creatures adapt on their own. The water is a ribbon that follows the curve.
 """
 
 RIVER_JS = r"""
@@ -219,7 +219,7 @@ def apply(html: str) -> str:
         assert old in out, "rio: no encontrado " + old[:70]
         out = out.replace(old, new, 1)
 
-    # 1) el cauce entra en la función de altura: todo lo demás se adapta
+    # 1) the channel goes into the height function: everything else adapts
     swap("""function h(x,z){
   return 5.2*Math.sin(x*0.011)*Math.cos(z*0.009)
        + 3.4*Math.sin((x+z)*0.017)
@@ -235,7 +235,7 @@ function hBase(x,z){
 }
 function h(x,z){ return hBase(x,z) - cauce(x,z); }""")
 
-    # 2) el agua y el puente, tras las posadas (ya existen scene y h)
+    # 2) the water and the bridge, after the inns (scene and h already exist)
     swap("// ================= duelo =================",
          WATER_JS + "\n// ================= duelo =================")
 

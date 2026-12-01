@@ -1,8 +1,8 @@
-"""Modales de confirmacion: escapar del combate y aceptar un duelo real.
+"""Confirmation modals: leaving the fight and accepting a real duel.
 
-Escape ya no se ejecuta al primer toque: primero pregunta, y el reloj de la
-pregunta se detiene mientras decides (igual que el del reto recibido).
-Lo mismo al aceptar el reto de otro jugador: no se entra a pelear sin querer.
+Escape no longer fires on the first press: it asks first, and the question
+timer stops while you decide (same as the received challenge timer).
+Same when accepting another player's challenge: no accidental brawls.
 """
 
 HTML_OLD = """<div id="gate">"""
@@ -97,7 +97,7 @@ try{
 
 
 def apply(out):
-    # boton de escapar: ahora pide confirmacion (y por fin responde al clic)
+    # flee button: it now asks for confirmation (and finally responds to clicks)
     old_key = """document.addEventListener('keydown', e=>{
   if(e.key === 'Escape' && D && D.kind === 'mob'){ e.preventDefault(); escaparDuelo(); }
 });"""
@@ -113,7 +113,7 @@ def apply(out):
     out = out.replace(HTML_OLD, HTML_NEW, 1)
     out = out.replace("</style>", CSS, 1)
 
-    # aceptar un reto de otro jugador pasa por el modal
+    # accepting another player's challenge goes through the modal
     old_accept = """  if(retoPend){
     const r = retoPend; retoPend = null;
     pvpEnviar({ t:'acepta', to: r.de });
@@ -133,7 +133,7 @@ def apply(out):
     assert old_accept in out, "aceptar reto no encontrado"
     out = out.replace(old_accept, new_accept)
 
-    # con el modal abierto no corre ni el reloj de la pregunta ni el del reto
+    # with the modal open neither the question clock nor the challenge clock runs
     out = out.replace("function tickDuelo(dt){\n  if(!D || D.locked) return;",
                       "function tickDuelo(dt){\n  if(!D || D.locked || modalAbierto) return;")
     out = out.replace("if(retoPend){ retoPend.t -= dt; if(retoPend.t <= 0) retoPend = null; }",

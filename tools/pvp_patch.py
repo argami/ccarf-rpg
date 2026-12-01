@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""PvP real: la tecla E reta a otro jugador y el Durable Object arbitra el duelo.
+"""Real PvP: the E key challenges another player and the Durable Object referees the duel.
 
-El servidor reparte la vida, valida cada ronda y paga el premio en EXP, así que
-el resultado no lo decide el cliente. Las preguntas salen de una semilla que
-manda el servidor: los dos jugadores ven exactamente las mismas cinco.
+The server hands out the health, validates every round and pays the prize in EXP, so
+the result is not decided by the client. The questions come from a seed that
+the server sends: both players see exactly the same five.
 """
 
 BLOQUE = r"""

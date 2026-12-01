@@ -1,11 +1,11 @@
-"""Botonera centrada + registro de combates abajo a la izquierda.
+"""Centred action bar + combat log at the bottom left.
 
-- Tira la franja inferior (#foot) y la barra de EXP del HUD.
-- Barra de accion centrada: 3 botones grandes (duelo pvp, escapar, repaso)
-  y 3 pequenos (registro, minimapa, teclas).
-- Registro de solo lectura: texto suelto, sin marco hasta que pasas el raton.
-  Cada combate lleva en el detalle el enlace que abre el modal de repaso.
-- Modal de teclas con lo que antes ocupaba la franja inferior.
+- Drops the bottom strip (#foot) and the HUD EXP bar.
+- Centred action bar: 3 big buttons (pvp duel, flee, review)
+  and 3 small ones (log, minimap, keys).
+- Read-only log: plain text, no frame until you hover it.
+  Each fight carries in its detail the link that opens the review modal.
+- Keys modal with what the bottom strip used to hold.
 """
 
 CSS = r"""
@@ -404,12 +404,12 @@ def apply(out: str) -> str:
     out = _sub(out, '<div id="toast">', HTML + '<div id="toast">', 'html')
     out = _sub(out, 'function abrirRevision(rev){', JS + '\nfunction abrirRevision(rev){', 'js')
 
-    # cada duelo terminado entra en el registro
+    # every finished duel goes into the log
     out = _sub(out, 'window.__rev = { d, res };',
                'window.__rev = { d, res };\n  try{ registrarCombate(window.__rev); }catch(e){}',
                'hook-combate')
 
-    # los retos de otros jugadores tambien
+    # other players' challenges too
     out = _sub(out, "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };",
                "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };\n"
                "    try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · "

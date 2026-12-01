@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""El castillo, cerrado: un campo de fuerza azul que no deja pasar hasta el
-último nivel, y dentro los guardianes — las criaturas más grandes del juego,
-que solo viven ahí.
+"""The castle, sealed: a blue force field that lets nobody through until the
+last level, and inside, the guardians — the biggest creatures in the game,
+which live only there.
 """
 
 BLOQUE = r"""
@@ -162,15 +162,15 @@ try { window.__dbg.castillo = {
 
 
 def apply(out):
-    # 1) un color de anillo para los guardianes (no tienen dominio)
+    # 1) a ring colour for the guardians (they have no domain)
     out = out.replace("const RINGCOL = {1:'#7fa85c',",
                       "const RINGCOL = {0:'#8fdcff', 1:'#7fa85c',", 1)
 
-    # 2) la criatura sabe si es del castillo
+    # 2) the creature knows whether it belongs to the castle
     out = out.replace('boss:!!d.boss, zone:d.zone,',
                       'boss:!!d.boss, zone:d.zone, castillo:!!d.castillo,', 1)
 
-    # 2b) el castillo se apoya en el terreno: base hasta el punto más bajo de su huella
+    # 2b) the castle sits on the terrain: base down to the lowest point of its footprint
     viejo_y = "  const y0 = h(CASTILLO.x, CASTILLO.z) + .1;"
     nuevo_y = (
         "  // nada de castillos flotando: se baja hasta el punto más bajo de su huella\n"
@@ -185,13 +185,13 @@ def apply(out):
     if viejo_y in out:
         out = out.replace(viejo_y, nuevo_y, 1)
 
-    # 3) levantar el campo con el mundo
+    # 3) raise the field with the world
     out = out.replace("  construirCastillo();\n", "  construirCastillo();\n  construirCampo();\n", 1)
 
-    # 4) el campo empuja al jugador sin nivel
+    # 4) the field pushes the player without the level
     out = out.replace("      me.speed = sp;\n", "      me.speed = sp;\n      campoMuro();          // el campo de fuerza del castillo\n", 1)
 
-    # 5) latido en el bucle
+    # 5) heartbeat in the loop
     orbita = (
       "function wanderMob(m, dt){\n"
       "    if(m.circula){\n"
@@ -212,11 +212,11 @@ def apply(out):
     out = out.replace("  if(G.inDuel) tickDuelo(dt);",
                       "  campoLatido(clock.elapsedTime);\n  campoMuro();\n  if(G.inDuel) tickDuelo(dt);", 1)
 
-    # 6) los guardianes aparecen cuando el mundo está listo
+    # 6) the guardians show up when the world is ready
     out = out.replace("  if(!SHOT && mundoListo) gestionarZonas();",
                       "  if(!SHOT && mundoListo) gestionarZonas();\n  if(jugando && mundoListo && !GUARDIANES_OK) cargarGuardianes();", 1)
 
-    # 7) el interior del castillo no es refugio: allí se pelea
+    # 7) the inside of the castle is no refuge: that is where the fighting happens
     viejo = ("const enCiudad = (x, z) =>\n"
              "  INNS.some(p => Math.hypot(p.x-x, p.z-z) < TOWN_R) ||\n"
              "  Math.hypot(x, z) < PLAZA_R + 10;      // la plaza también es refugio")
@@ -228,7 +228,7 @@ def apply(out):
     if viejo in out:
         out = out.replace(viejo, nuevo, 1)
 
-    # 8) el bloque de apoyo
+    # 8) the support block
     ancla = "// ---------------- vida: se recupera con el tiempo"
     assert ancla in out, "ancla del bloque de vida"
     out = out.replace(ancla, BLOQUE.strip() + "\n\n" + ancla, 1)

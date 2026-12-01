@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Minimapa de verdad: relieve con sombreado, curvas de nivel cada 2 m, río,
-ciudades, territorios y criaturas. Con zoom (rueda), paneo (arrastrar) y vista
-grande (M). El mapa se hornea una vez desde h(x,z): no hay imagen que cargar y
-siempre cuadra con el terreno real.
+"""A real minimap: shaded relief, contour lines every 2 m, river,
+cities, territories and creatures. With zoom (wheel), panning (drag) and a big
+view (M). The map is baked once from h(x,z): there is no image to load and it
+always matches the real terrain.
 """
 
 CSS_VIEJO = """  #mini{position:fixed;right:18px;top:16px;width:132px;height:132px;border-radius:8px;
