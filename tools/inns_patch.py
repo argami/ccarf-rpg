@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Añade las posadas y la tienda de comida a la arena ya generada.
+"""Adds the inns and the food shop to the already generated arena.
 
-Se aplica sobre el HTML construido por build_arena.py (se llama desde allí).
-Las seis posadas son geometría estática; la tienda es un panel HTML que cobra
-en monedas y devuelve vida.
+It is applied to the HTML built by build_arena.py, which calls it from there.
+The six inns are static geometry; the shop is an HTML panel that charges coins
+and gives health back.
 """
 import re
 
@@ -181,7 +181,7 @@ def apply(html: str) -> str:
     swap('<div id="death">', SHOP_HTML + '<div id="death">')
     swap("const players = [];", INNS_JS + "\nconst players = [];")
 
-    # tecla E: posada si está más cerca que la criatura
+    # E key: the inn if it is closer than the creature
     swap("""addEventListener('keydown', e=>{
   if(e.code !== 'KeyE') return;
   if(G.inDuel || G.dead || !near) return;
@@ -203,12 +203,12 @@ addEventListener('keydown', e=>{
   if(m) comprar(MERCA[parseInt(m[1],10)-1]);
 });""")
 
-    # muerte: despierta en la última posada usada
+    # death: you wake up at the last inn used
     swap("""    me.pos.set(0, 0, 6);            // posada (placeholder: el punto de salida)""",
          """    me.pos.set(ultimaPosada.x, 0, ultimaPosada.z + 4);
     me.heading = Math.PI;""")
 
-    # etiqueta de zona sin pisar el contador de monedas
+    # zone label without trampling the coin counter
     swap("""  $('zone').textContent = 'D1 · AGENTES   ·   ✦ ' + G.coins;""",
          """  $('zone').textContent = zonaEtiqueta + '   ·   ' + G.coins + ' monedas';""")
 
@@ -216,7 +216,7 @@ addEventListener('keydown', e=>{
 
 
 def post_patch(html: str) -> str:
-    """Segunda pasada: necesita ver el código ya insertado (posadaCerca, zonaEtiqueta)."""
+    """Second pass: it needs to see the code already inserted (posadaCerca, zonaEtiqueta)."""
     out = html
 
     def swap(old, new):
@@ -227,7 +227,7 @@ def post_patch(html: str) -> str:
     swap("const shopEl = document.getElementById('shop');",
          "const shopEl = document.getElementById('shop');\nlet zonaEtiqueta = 'D1 · AGENTES';\nlet posadaCerca = null;")
 
-    # bucle: distancia a la posada más próxima + canalización de la comida
+    # loop: distance to the nearest inn + channelling of the food
     swap("""  if(near && !SHOT && !G.inDuel && !G.dead){
     toast.style.display='block';
     toast.textContent = near.m.name + ' — pulsa E para retarlo';
@@ -261,7 +261,7 @@ def post_patch(html: str) -> str:
     }
   }""")
 
-    # el HUD de zona ya no machaca el rótulo
+    # the zone HUD no longer overwrites the label
     swap("""  if(znId !== znHud){
     znHud = znId;
     zoneEl.textContent = znNow
@@ -276,7 +276,7 @@ def post_patch(html: str) -> str:
     syncHUD();
   }""")
 
-    # ---------------- minimapa: todo el mundo ----------------
+    # ---------------- minimap: the whole world ----------------
     swap(
         """mobs.forEach(()=>{ const d=document.createElement('div'); d.className='dot';
   d.style.background='#ff9a8a'; mini.appendChild(d); });""",
@@ -310,10 +310,10 @@ castleDot.style.borderRadius = '2px';
 castleDot.style.boxShadow = '0 0 0 1px #8a7f6a';
 const innDots = INNS.map(()=> makeDot('#ffd479', 5));""")
 
-    # fondo opaco para que el mapa se lea sobre el mundo
+    # opaque background so the map reads over the world
     swap("#mini{position:fixed;right:18px;top:16px;width:132px;height:132px;border-radius:8px;\n        background:rgba(18,15,12,.58);border:1px solid rgba(255,255,255,.13)}",
          "#mini{position:fixed;right:18px;top:16px;width:132px;height:132px;border-radius:8px;\n        background:rgba(14,12,10,.86);border:1px solid rgba(255,255,255,.18);overflow:hidden}")
-    # el jugador, en blanco: no confundirlo con una posada
+    # the player, in white: not to be confused with an inn
     swap("d.style.background = pl.isMe ? '#ffd98a' : '#8fb0d8';",
          "d.style.background = pl.isMe ? '#ffffff' : '#8fb0d8';")
 

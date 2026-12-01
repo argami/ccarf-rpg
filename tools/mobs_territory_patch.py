@@ -1,8 +1,8 @@
 
-# ---------------- territorios de las criaturas ----------------
-# Cada criatura (menos el jefe) tiene un círculo marcado en el suelo y camina
-# dentro de él, como los viejos bots con su órbita. Si persigue y sale del
-# círculo, deja de perseguir y vuelve.
+# ---------------- creature territories ----------------
+# Every creature (except the boss) has a circle marked on the ground and walks
+# inside it, like the old bots with their orbit. If it chases and leaves the
+# circle, it stops chasing and goes back.
 
 ANILLO = r"""// territorio de una criatura: círculo doble dibujado sobre el terreno
 function anilloTerritorio(m){
@@ -30,7 +30,7 @@ function planZona(z){"""
 REPL = [
     ("function planZona(z){", ANILLO),
     ("    const a = i*2.1 + z.id*0.7 + 0.4;", "    const a = i*2.6 + z.id*0.7 + 0.4;   // sin dos criaturas en el mismo punto"),
-    # el territorio vive en la criatura
+    # the territory lives in the creature
     ("talla:d.h, pos:new THREE.Vector3(d.x,0,d.z), home:{x:d.x,z:d.z},",
      "talla:d.h, pos:new THREE.Vector3(d.x,0,d.z), home:{x:d.x,z:d.z},\n"
      "    terr:{x:d.x, z:d.z, r: 13 + (d.zone.id % 3)*3},"),
@@ -41,7 +41,7 @@ REPL = [
      "    if(m.ring){ scene.remove(m.ring); m.ring.material.dispose(); }\n"
      "    if(m.terrLine){ scene.remove(m.terrLine);\n"
      "      m.terrLine.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }); }"),
-    # paseo dentro del territorio, no por toda la zona
+    # wandering inside the territory, not across the whole zone
     ("        const a = Math.random()*6.283, rr = Math.random()*m.zone.r*.82;\n"
      "        m.target = {x: m.zone.cx + Math.cos(a)*rr, z: m.zone.cz + Math.sin(a)*rr};",
      "        const a = Math.random()*6.283, rr = Math.sqrt(Math.random())*m.terr.r*.76;\n"
@@ -52,7 +52,7 @@ REPL = [
      "    const ox = m.pos.x - m.terr.x, oz = m.pos.z - m.terr.z;\n"
      "    if(Math.hypot(ox, oz) > m.terr.r) m.target = {x: m.terr.x, z: m.terr.z};\n"
      "    setAct(m, 'Walk');"),
-    # no persigue fuera de su territorio
+    # it does not chase outside its territory
     ("    if(m.aggro){\n      if(dist > ALCANCE){",
      "    if(m.aggro){\n"
      "      const lejos = Math.hypot(m.pos.x - m.terr.x, m.pos.z - m.terr.z) > m.terr.r;\n"

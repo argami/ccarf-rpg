@@ -1,9 +1,9 @@
-"""Si el navegador no puede crear un contexto WebGL, avisa en castellano en vez
-de dejar la pantalla en blanco con un error en consola.
+"""If the browser cannot create a WebGL context, it warns on screen instead
+of leaving a blank screen with an error in the console.
 
-Se comprueba antes de crear el renderer; si falla, se pinta un aviso y el modulo
-se queda esperando una promesa que no resuelve, asi no sigue montando el mundo.
-"""
+It is checked before creating the renderer; if it fails, a notice is painted
+and the module waits on a promise that never resolves, so it stops building
+the world."""
 
 CSS = r"""
 /* ---------- aviso: sin WebGL no hay 3D ---------- */
@@ -71,7 +71,7 @@ function sinWebGL(){
 
 def _sub(out, old, new, label):
     if out.count(old) != 1:
-        raise SystemExit('gl_patch: %s -> %d coincidencias' % (label, out.count(old)))
+        raise SystemExit('gl_patch: %s -> %d matches' % (label, out.count(old)))
     return out.replace(old, new)
 
 

@@ -1,11 +1,11 @@
-"""Reglas de salida del duelo con criaturas.
+"""Exit rules for the creature duel.
 
-1. Al terminar (ganes, pierdas o empates) te alejan 46-64 m de la criatura y
-   esta queda sin agresividad 25 s. Sin esto el bicho seguia al lado, volvia a
-   engancharse y el mismo combate se repetia: dos tandas de preguntas por un
-   unico enfrentamiento.
-2. Puedes escapar a mitad de combate con Esc o con el boton "escapar",
-   perdiendo un poco de experiencia (nunca por debajo del suelo de tu nivel).
+1. When it ends (win, lose or draw) you are moved 46-64 m away from the
+   creature and it stays non-aggressive for 25 s. Without this the beast stayed
+   beside you, re-engaged and the same fight repeated: two rounds of questions
+   for a single encounter.
+2. You can flee mid-fight with Esc or the "escapar" button, losing a little
+   experience (never below the floor for your level).
 """
 
 COSTE_ESCAPE = 10
@@ -126,7 +126,7 @@ def apply(out):
     if "let ultimoMob = null;" not in out:
         out = out.replace("function terminar(res){", "let ultimoMob = null;\nfunction terminar(res){", 1)
 
-    # el contador de preguntas mostraba 1/3 aunque la criatura hiciera una sola
+    # the question counter showed 1/3 even when the creature only had one
     out = out.replace("  const total = D.kind==='pvp' ? 5 : 3;",
                       "  const total = D.kind==='pvp' ? 5 : D.nPreg;")
     out = out.replace("  $('dNo').textContent = (D.kind==='pvp' ? D.ronda+1 : D.i+1) + '/' + (D.kind==='pvp'?5:3);",

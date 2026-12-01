@@ -1,8 +1,8 @@
-"""Morir cancela cualquier pelea en curso.
+"""Dying cancels any fight in progress.
 
-Si caes con mas de una criatura encima, el duelo se corta en el acto, se cierra
-la ficha, se anula el reto PvP pendiente y todas las que te perseguian sueltan y
-se apartan, para que al despertar en la posada no sigas enganchado a nada.
+If you fall with more than one creature on you, the duel is cut at once, the
+panel closes, the pending PvP challenge is voided and every pursuer lets go and
+steps away, so that waking up at the inn you are not still tied to anything.
 """
 
 JS = r"""
@@ -44,7 +44,7 @@ function cancelarCombates(){
 
 def _sub(out, old, new, label):
     if out.count(old) != 1:
-        raise SystemExit('death_patch: %s -> %d coincidencias' % (label, out.count(old)))
+        raise SystemExit('death_patch: %s -> %d matches' % (label, out.count(old)))
     return out.replace(old, new)
 
 
@@ -55,7 +55,7 @@ def apply(out: str) -> str:
         "function morir(){\n  G.dead = true; G.inDuel = false;\n  duelEl.classList.remove('on');\n"
         "  cancelarCombates();   // caer cancela la pelea y suelta a los que te acosaban",
         'llamada')
-    # gancho para poder probarlo
+    # hook so it can be tested
     out = _sub(out, "try { window.__dbg.pvp = {",
                "try { window.__dbg.cancelarCombates = cancelarCombates; window.__dbg.morir = morir; window.__dbg.pvp = {",
                'debug')

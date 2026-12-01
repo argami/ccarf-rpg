@@ -1,13 +1,13 @@
-"""Pantalla de carga de verdad.
+"""A real loading screen.
 
-Antes el portal (#gate) estaba visible desde el primer fotograma y #load se
-ocultaba en cuanto terminaba de cargar el GLB del personaje: mientras
-`iniciarSesion()` preguntaba al servidor si tu codigo del localStorage seguia
-vivo, se veia el portal (o la forja de personaje) un instante y luego saltaba
-al reino.
+Before, the portal (#gate) was visible from the very first frame and #load was
+hidden as soon as the character's GLB finished loading: while
+`iniciarSesion()` asked the server whether your localStorage code was still
+alive, the portal (or the character forge) showed for an instant and then it
+jumped to the realm.
 
-Ahora #gate arranca con `off`, #load queda por encima de todo (z-index 95) y
-solo se retira en los dos desenlaces posibles: entrar al reino o abrir el
+Now #gate starts with `off`, #load sits above everything (z-index 95) and
+is only removed on the two possible outcomes: entering the realm or opening the
 portal.
 """
 import sys
@@ -61,23 +61,23 @@ def apply(out: str) -> str:
                            (OLD_GATE, NEW_GATE, 'gate oculto')):
         n = out.count(old)
         if n != 1:
-            sys.exit('loading_patch: %s -> %d coincidencias' % (name, n))
+            sys.exit('loading_patch: %s -> %d matches' % (name, n))
         out = out.replace(old, new, 1)
 
-    # el portal retira la pantalla de carga al aparecer
+    # the portal removes the loading screen when it appears
     old = "function abrirGate(){\n  document.getElementById('gate').classList.remove('off');"
     new = "function abrirGate(){\n  ocultarCarga();\n  document.getElementById('gate').classList.remove('off');"
     assert out.count(old) == 1, 'loading_patch: abrirGate no encontrado'
     out = out.replace(old, new, 1)
 
-    # y entrar al reino tambien (partida recuperada desde el localStorage)
+    # and entering the realm too (save recovered from localStorage)
     old = "  if (alEntrar && alEntrar.silencioso) toast2('vuelves al reino, ' + me.nombre);"
     new = ("  ocultarCarga();\n"
            "  if (alEntrar && alEntrar.silencioso) toast2('vuelves al reino, ' + me.nombre);")
     assert out.count(old) == 1, 'loading_patch: entrarAlReino no encontrado'
     out = out.replace(old, new, 1)
 
-    # y se apaga el perro en los dos desenlaces
+    # and the watchdog is cleared on both outcomes
     old = "        aplicarPartida(r.payload || {});\n        return;"
     new = "        aplicarPartida(r.payload || {});\n        clearTimeout(perro);\n        return;"
     assert out.count(old) == 1, 'loading_patch: aplicarPartida+return no encontrado'
@@ -87,7 +87,7 @@ def apply(out: str) -> str:
     assert out.count(old) == 1, 'loading_patch: cierre de iniciarSesion no encontrado'
     out = out.replace(old, new, 1)
 
-    # mensaje mientras se busca la partida guardada
+    # message while the saved game is looked up
     old = "async function iniciarSesion(){\n  const s = leerSync();\n  if(s && s.code){"
     new = ("async function iniciarSesion(){\n  const s = leerSync();\n"
            "  textoCarga(s && s.code ? 'buscando tu partida' : 'preparando el reino');\n"

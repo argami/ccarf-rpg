@@ -1,7 +1,7 @@
 
-# ---------------- colisiones del mundo ----------------
-# Nada del decorado se atraviesa: árboles, cactus, rocas, el castillo y las
-# posadas. El río ya tenía su regla (solo se cruza por el puente).
+# ---------------- world collisions ----------------
+# Nothing in the scenery can be walked through: trees, cacti, rocks, the castle
+# and the inns. The river already had its rule (you only cross it by the bridge).
 COLS_HTML = r"""// ---------------- colisiones ----------------
 // círculos (árboles, rocas, castillo) y cajas orientadas (posadas)
 const COLS = [], COLS_BOX = [], COLS_GRID = new Map();

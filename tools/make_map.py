@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Mapa del reino: reparto actual frente a la propuesta de territorios.
+"""Kingdom map: current layout versus the territory proposal.
 
-Compara, lado a lado, el reparto actual (planZona, territorios de 13–16 m) con
-el propuesto:
-  · un territorio propio por criatura que llena su dominio,
-  · ciudades protegidas alrededor de cada posada (sin criaturas),
-  · reglas de fin de pelea (muerte + reaparición, o huida dentro del territorio).
+Compares, side by side, the current layout (planZona, 13–16 m territories) with
+the proposed one:
+  · one territory per creature, filling its domain,
+  · protected towns around each inn (no creatures),
+  · fight-end rules (death + respawn, or flight inside the territory).
 
     mise exec python@3.14.6 -- python tools/make_map.py
 """
@@ -20,15 +20,15 @@ COLS_JSON = Path("/Users/argami/.hermes/cache/scratch/mapa_cols.json")
 OUT_HTML = ROOT / "demo" / "map.html"
 OUT_JSON = ROOT / "demo" / "map.json"
 
-# --- parámetros de la propuesta (todo lo que se puede discutir) -------------
-TOWN_R = 30          # radio de la ciudad protegida alrededor de cada posada
-TOWN_GAP = 8         # colchón entre el borde de la ciudad y el territorio
-ZONE_MARGIN = 6      # colchón entre territorio y borde del dominio
-RESPAWN_S = 90       # segundos hasta que reaparece la criatura muerta
-FLEE_M = 25          # metros que se aleja si la pelea queda en tablas
-PAUSA_MAX_S = 2      # descanso máximo entre tramos de paseo
+# --- proposal parameters (everything that can be discussed) -----------------
+TOWN_R = 30          # radius of the protected town around each inn
+TOWN_GAP = 8         # buffer between the town edge and the territory
+ZONE_MARGIN = 6      # buffer between territory and domain edge
+RESPAWN_S = 90       # seconds until the dead creature respawns
+FLEE_M = 25          # meters it backs off if the fight ends in a draw
+PAUSA_MAX_S = 2      # maximum rest between stroll legs
 
-# ------------------------------------------------------------- datos del juego
+# ---------------------------------------------------------------- game data
 src = HTML.read_text()
 L = src.split("\n")
 
@@ -58,9 +58,9 @@ INNS = [
     ("P5", 5, "Sabana", -176, -222),
     ("P0", 0, "Plaza", 0, 32),
 ]
-# 16 conos de montaña: a = i/16*2π+0.2, base = 110+(i%4)*30, h = 95+(i%5)*40.
-# Ahora están a 430–520 m del centro y sus bases (110–200 m) se comen medio dominio.
-# Propuesta: correr el anillo a 700–780 m, fuera del alcance de los dominios (450 m).
+# 16 mountain cones: a = i/16*2π+0.2, base = 110+(i%4)*30, h = 95+(i%5)*40.
+# They now sit 430–520 m from the center and their bases (110–200 m) eat half a domain.
+# Proposal: push the ring out to 700–780 m, beyond the reach of the domains (450 m).
 ANILLO_AHORA = 430
 ANILLO_PROP = 700
 MONTANAS, MONTANAS_PROP = [], []
@@ -79,7 +79,7 @@ MON = dict(re.findall(r"'([^']+)'\s*:\s*'([^']+)'",
 PLAZA_R = 46
 BRIDGE = (-110.0, -135.0)
 
-# ---------------------------------------------------------- reparto actual
+# ------------------------------------------------------------ current layout
 ACTUAL = []
 for z in ZONES:
     for i, mid in enumerate(z["species"]):
@@ -93,7 +93,7 @@ for z in ZONES:
 
 
 def towns_de(zid):
-    """Ciudades protegidas del dominio (su posada; la plaza si está cerca)."""
+    """Protected towns of the domain (its inn; the plaza if it is close)."""
     z = next(q for q in ZONES if q["id"] == zid)
     t = [(x, zz, TOWN_R) for pid, zona, nom, x, zz in INNS if zona == zid]
     for pid, zona, nom, x, zz in INNS:
@@ -103,7 +103,7 @@ def towns_de(zid):
 
 
 def clip_halfplane(poly, a, b, c):
-    """Recorta el polígono por el semiplano a*x + b*z <= c (Sutherland-Hodgman)."""
+    """Clips the polygon to the half-plane a*x + b*z <= c (Sutherland-Hodgman)."""
     out = []
     n = len(poly)
     for i in range(n):
@@ -128,13 +128,13 @@ def area_poly(poly):
 
 
 def empaquetar(z):
-    """Reparte el dominio en celdas de Voronoi: un territorio por criatura que,
-    juntos, cubren todo el disco. Las ciudades no se recortan del reparto: se
-    respetan al moverse (ningún destino a menos de TOWN_R del muro)."""
+    """Splits the domain into Voronoi cells: one territory per creature that,
+    together, cover the whole disc. Towns are not cut out of the layout: they are
+    respected when moving (no destination closer than TOWN_R to the wall)."""
     N = len(z["species"])
     cx, cz, R = z["cx"], z["cz"], z["r"]
     towns = towns_de(z["id"])
-    # rejilla de puntos *útiles*: dentro del dominio, fuera de montaña y ciudad
+    # grid of *useful* points: inside the domain, outside mountain and town
     grid, step = [], 3.0
     n = int(2 * R / step) + 1
     for i in range(n):
@@ -146,7 +146,7 @@ def empaquetar(z):
                 continue
             grid.append((x, zz))
 
-    # semillas repartidas: muestreo del punto más lejano y suavizado de Lloyd
+    # spread seeds: farthest-point sampling and Lloyd relaxation
     seeds = [grid[len(grid) // 2]]
     while len(seeds) < N:
         seeds.append(max(grid, key=lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in seeds)))
@@ -162,7 +162,7 @@ def empaquetar(z):
             break
         seeds = nuevos
 
-    # ninguna criatura nace dentro de una ciudad: se empuja fuera del muro
+    # no creature spawns inside a town: push it outside the wall
     for _ in range(40):
         movido = False
         for i, (sx, sz) in enumerate(seeds):
@@ -189,10 +189,10 @@ def empaquetar(z):
         for j, (ox, oz) in enumerate(seeds):
             if i == j:
                 continue
-            # semiplano de los puntos más cercanos a esta semilla que a la otra
+            # half-plane of the points closer to this seed than to the other one
             ax, az = ox - sx, oz - sz
             poly = clip_halfplane(poly, ax, az, (ox * ox + oz * oz - sx * sx - sz * sz) / 2)
-        # superficie realmente pisable: puntos libres que caen en esta celda
+        # actually walkable area: free points that fall inside this cell
         util = sum(1 for q in grid
                    if min(range(len(seeds)),
                           key=lambda k2: math.hypot(q[0] - seeds[k2][0], q[1] - seeds[k2][1])) == i) * step * step
@@ -211,11 +211,11 @@ for z in ZONES:
                      "poly": [[round(px_, 1), round(pz_, 1)] for px_, pz_ in celdas[i]["poly"]],
                      "area": round(celdas[i]["area"]), "util": round(celdas[i]["util"]),
                      "towns": towns,
-                     # radio equivalente, solo para las métricas y la leyenda
+                     # equivalent radius, only for the metrics and the legend
                      "terr": round(math.sqrt(max(celdas[i]["area"], 1) / math.pi))})
 
 
-# ---------------------------------------------------------------- métricas
+# ----------------------------------------------------------------- metrics
 def metricas(layout):
     por_dom = {}
     for m in layout:
@@ -246,7 +246,7 @@ def miles(v):
 
 
 def intrusion(z):
-    """Fracción del dominio tapada por las montañas actuales."""
+    """Fraction of the domain buried under the current mountains."""
     paso, tot, tapado = 4.0, 0, 0
     n = int(2 * z["r"] / paso)
     for i in range(n):
@@ -267,7 +267,7 @@ covP = sum(m["area"] for m in PROP) / area_dominios
 gapP = 0
 pequena = min(PROP, key=lambda m: m["area"])
 
-# ---------------------------------------------------------------- lienzo SVG
+# --------------------------------------------------------------- SVG canvas
 X0, X1 = -620, 620
 Z0, Z1 = -620, 620
 W = 760
@@ -319,7 +319,7 @@ def hacer_svg(mobs, propuesta):
                 o.append(f'<rect x="{px(gx):.1f}" y="{py(gz + 8):.1f}" width="{8*K:.1f}"'
                          f' height="{8*K:.1f}" fill-opacity="{min(.34, .08+n*.09):.2f}"/>')
         o.append("</g>")
-    # montañas: relleno gris con borde de roca
+    # mountains: gray fill with a rock edge
     monts = MONTANAS if not propuesta else MONTANAS_PROP
     for m in monts:
         o.append(f'<circle cx="{px(m["x"]):.1f}" cy="{py(m["z"]):.1f}" r="{m["R"]*K:.1f}"'
@@ -409,7 +409,7 @@ def inset_mundo():
 svg_actual = hacer_svg(ACTUAL, False)
 svg_prop = hacer_svg(PROP, True)
 
-# ---------------------------------------------------------------- tablas
+# ------------------------------------------------------------------ tables
 pares = list(zip(sorted(PROP, key=lambda m: (m["dom"], m["name"])),
                  sorted(ACTUAL, key=lambda m: (m["dom"], m["name"]))))
 filas = "".join(
@@ -580,10 +580,10 @@ derecha: propuesta con territorios grandes y ciudades protegidas</div>
 OUT_HTML.write_text(html)
 OUT_JSON.write_text(json.dumps({"town_r": TOWN_R, "respawn_s": RESPAWN_S, "flee_m": FLEE_M,
                                 "actual": ACTUAL, "propuesta": PROP}, indent=1))
-print(f"mapa: {OUT_HTML} ({OUT_HTML.stat().st_size} B)")
-print(f"cobertura {covA*100:.0f} % -> {covP*100:.0f} % | hueco {gapA:.0f} -> {gapP:.0f} m")
-print("montaña encima del dominio:", {k: round(v*100) for k, v in intr.items()})
-print(f"celdas {miles(min(m['area'] for m in PROP))}–{miles(max(m['area'] for m in PROP))} m² "
-      f"| la más pequeña: {pequena['name']} D{pequena['dom']}")
-print("nadie nace en una ciudad:",
-      min(math.hypot(m["x"] - t[0], m["z"] - t[1]) - t[2] for m in PROP for t in m["towns"]), "m de margen")
+print(f"map: {OUT_HTML} ({OUT_HTML.stat().st_size} B)")
+print(f"coverage {covA*100:.0f} % -> {covP*100:.0f} % | gap {gapA:.0f} -> {gapP:.0f} m")
+print("mountain over the domain:", {k: round(v*100) for k, v in intr.items()})
+print(f"cells {miles(min(m['area'] for m in PROP))}–{miles(max(m['area'] for m in PROP))} m² "
+      f"| the smallest one: {pequena['name']} D{pequena['dom']}")
+print("nobody spawns inside a town:",
+      min(math.hypot(m["x"] - t[0], m["z"] - t[1]) - t[2] for m in PROP for t in m["towns"]), "m of margin")

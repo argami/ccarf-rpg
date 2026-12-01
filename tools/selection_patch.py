@@ -1,5 +1,5 @@
-"""Sin nombres flotando: al hacer clic sobre una criatura u otro jugador se
-abre un cuadro con su nombre y su nivel, como el de la vida propia."""
+"""No floating names: clicking on a creature or another player opens a box with
+its name and level, much like your own health panel."""
 
 CSS = """  /* ---------- selección: nada de nombres flotando ---------- */
   .tag{display:none!important}
@@ -231,12 +231,12 @@ canvasEl.addEventListener('pointerup', e => {
 def apply(out):
     out = out.replace("</style>", CSS + "\n", 1)
 
-    # el código de selección, dentro del módulo del juego
+    # the selection code, inside the game module
     ancla = "addEventListener('resize', ()=>{\n  W = innerWidth;"
     if ancla in out:
         out = out.replace(ancla, JS.strip() + "\n\n" + ancla, 1)
 
-    # refrescar el cuadro cada fotograma
+    # refresh the box every frame
     out = out.replace("  campoAvisoNivel();\n",
         "  campoAvisoNivel();\n"
         "  if(sel && sel.kind === 'mob'){\n"
@@ -247,7 +247,7 @@ def apply(out):
         "  ponerAro(anilloHover, (hover && hover.ref && !hover.ref.dead) ? hover.ref : null, hover && hover.kind);\n"
         "  ponerAro(anilloSel, (sel && sel.ref) ? sel.ref : null, sel && sel.kind);\n", 1)
 
-    # la E pelea contra el bicho seleccionado si está a tiro
+    # E fights the selected creature if it is in range
     out = out.replace("""  if(dp <= dm && posadaCerca){ abrirTienda(posadaCerca.p); return; }
   if(near) empezarDuelo('mob', near.m);""",
 """  if(dp <= dm && posadaCerca){ abrirTienda(posadaCerca.p); return; }

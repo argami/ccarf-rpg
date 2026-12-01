@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pantalla de creación de personaje: nombre, aspecto y zona de salida."""
+"""Character creation screen: name, appearance and starting zone."""
 
 CSS = """  /* ---------- creación de personaje ---------- */
   #chargen{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:flex-end;
@@ -278,7 +278,7 @@ def apply(html: str) -> str:
     swap("  /* ---------- posada / tienda ---------- */", CSS + "  /* ---------- posada / tienda ---------- */")
     swap('<div id="shop">', HTML + '<div id="shop">')
 
-    # el estado de juego arranca parado y sin nombre
+    # the game state starts stopped and unnamed
     swap("""let camDist = QS.has('dist') ? parseFloat(QS.get('dist')) : 8.2;""",
          """let camDist = QS.has('dist') ? parseFloat(QS.get('dist')) : 8.2;
 // retrato de creación: cámara cerca y de frente
@@ -286,7 +286,7 @@ if(!jugando){ camDist = 5.0; camPitch = 0.22; camYaw = 0.35; document.body.class
     swap("const G = { hp:100, hpMax:100, exp:0, lvl:1, coins:0, inDuel:false, dead:false };",
          "const G = { hp:100, hpMax:100, exp:0, lvl:1, coins:0, inDuel:false, dead:false, jugando:false };")
 
-    # nada de moverse ni hablar hasta entrar
+    # no moving or talking until you enter
     swap("  if(!SHOT && !G.inDuel && !G.dead){",
          "  if(!SHOT && !G.inDuel && !G.dead && jugando){")
     swap("""addEventListener('keydown', e=>{
@@ -297,10 +297,10 @@ if(!jugando){ camDist = 5.0; camPitch = 0.22; camYaw = 0.35; document.body.class
   if(!jugando) return;
   if(tiendaAbierta){ cerrarTienda(); return; }""")
 
-    # la pantalla de creación, después de que existan me, INNS y h()
+    # the creation screen, after me, INNS and h() exist
     swap("// ---------------- entrada", JS + "\n// ---------------- entrada")
 
-    # el río, un poco más bajo (el puente ya se coloca solo a ras de orilla)
+    # the river, a bit lower (the bridge already sits flush with the bank)
     swap("const nivel = h(x, z) + 4.3;", "const nivel = h(x, z) + 3.9;")
 
     return out
