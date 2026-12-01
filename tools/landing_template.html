@@ -18,10 +18,21 @@
   a{color:inherit}
   .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
 
+  /* one block per language; the switch below decides which one is shown */
+  body [data-lang]{display:none}
+  html[data-lang="en"] body [data-lang="es"]{display:none}
+  html[data-lang="en"] body [data-lang="en"]{display:block}
+  html:not([data-lang="en"]) body [data-lang="es"]{display:block}
+
   header.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
   .brand{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.26em;font-size:12px;color:var(--gold)}
   .top a{font-size:12px;letter-spacing:.14em;color:var(--mute);text-decoration:none}
   .top a:hover{color:var(--paper)}
+  .top .right{display:flex;align-items:center;gap:18px}
+  button.lang{background:none;border:1px solid var(--line);border-radius:8px;color:var(--paper);
+              font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.16em;
+              padding:5px 10px;cursor:pointer}
+  button.lang:hover{border-color:var(--gold);color:#f4d489}
 
   .hero{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line);
         background:#11151a center 32%/cover no-repeat;min-height:min(74vh,620px);display:flex;align-items:flex-end}
@@ -46,19 +57,19 @@
   .stats b{display:block;font-family:ui-monospace,monospace;font-size:22px;color:#f4d489;letter-spacing:.02em}
   .stats span{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 
-  section.juego{margin:52px 0 8px}
-  section.juego p.intro{margin:0 0 24px;font-size:14.5px;line-height:1.75;color:#b8ad96;max-width:76ch}
-  ol.pasos{list-style:none;margin:0;padding:0;display:grid;gap:14px;counter-reset:p}
-  ol.pasos li{position:relative;padding:16px 18px 16px 58px;border:1px solid rgba(255,255,255,.08);
+  section.play{margin:52px 0 8px}
+  section.play p.intro{margin:0 0 24px;font-size:14.5px;line-height:1.75;color:#b8ad96;max-width:76ch}
+  ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px;counter-reset:p}
+  ol.steps li{position:relative;padding:16px 18px 16px 58px;border:1px solid rgba(255,255,255,.08);
               border-radius:14px;background:rgba(255,255,255,.025)}
-  ol.pasos li::before{counter-increment:p;content:counter(p);position:absolute;left:16px;top:15px;
+  ol.steps li::before{counter-increment:p;content:counter(p);position:absolute;left:16px;top:15px;
               width:26px;height:26px;display:grid;place-items:center;border-radius:8px;
               background:rgba(224,182,74,.14);border:1px solid rgba(224,182,74,.45);
               color:#f4d489;font-family:ui-monospace,monospace;font-size:12px}
-  ol.pasos b{display:block;font-family:ui-monospace,monospace;font-size:11.5px;letter-spacing:.16em;
+  ol.steps b{display:block;font-family:ui-monospace,monospace;font-size:11.5px;letter-spacing:.16em;
              text-transform:uppercase;color:var(--gold);margin-bottom:6px}
-  ol.pasos p{margin:0;font-size:13.5px;line-height:1.7;color:#b8ad96}
-  ol.pasos code{font-family:ui-monospace,monospace;font-size:12.5px;padding:1px 5px;
+  ol.steps p{margin:0;font-size:13.5px;line-height:1.7;color:#b8ad96}
+  ol.steps code{font-family:ui-monospace,monospace;font-size:12.5px;padding:1px 5px;
                 border-radius:4px;background:rgba(255,255,255,.06);color:#e6dcc4}
 
   .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:34px 0 40px}
@@ -79,17 +90,24 @@
     .split{grid-template-columns:1fr}
     .hero{min-height:70vh}
     .hero .copy{padding:26px 20px 26px}
-    ol.pasos li{padding-left:52px}
+    ol.steps li{padding-left:52px}
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <span class="brand">EL REINO DE LAS CARTAS</span>
-    <a href="https://argami.github.io/ccarflashcards/">las tarjetas ↗</a>
+    <span class="brand" data-lang="es">EL REINO DE LAS CARTAS</span>
+    <span class="brand" data-lang="en">THE KINGDOM OF CARDS</span>
+    <span class="right">
+      <a href="https://argami.github.io/ccarflashcards/" data-lang="es">las tarjetas ↗</a>
+      <a href="https://argami.github.io/ccarflashcards/" data-lang="en">the flashcards ↗</a>
+      <button class="lang" id="lang" type="button" title="Español / English">EN</button>
+    </span>
   </header>
 
+  <!-- ===== Spanish ===== -->
+  <div data-lang="es">
   <section class="hero" style="background-image:url('hero.jpg')">
     <div class="veil"></div>
     <div class="copy">
@@ -99,7 +117,7 @@
       a otros aspirantes en duelo. Cinco niveles y 347 preguntas te separan del nombre.</p>
       <div class="cta">
         <a class="btn pri" href="game.html">EMPEZAR LA RONDA</a>
-        <a class="btn gho" href="#codigo">ya tengo código</a>
+        <a class="btn gho" href="#code">ya tengo código</a>
       </div>
       <p class="hint">Escritorio con teclado · se juega en el navegador · sin cuenta ni correo</p>
     </div>
@@ -112,14 +130,14 @@
     <div><b>60 s</b><span>por pregunta</span></div>
   </div>
 
-  <section class="juego" id="juego">
+  <section class="play" id="play">
     <h2>Cómo se juega</h2>
     <p class="intro">El reino <em>es</em> el temario. Cada dominio del examen tiene su tierra, su clima y
     sus criaturas, y las preguntas que te lanzan son las de verdad: las mismas tarjetas, con sus cuatro
     opciones y su explicación. No hay monedas ni tiendas; lo único que se acumula es experiencia, y lo
     único que se puede perder es vida.</p>
 
-    <ol class="pasos">
+    <ol class="steps">
       <li>
         <b>Entras como aspirante</b>
         <p>Nivel uno, cien de vida, ni una carta en la mano. Nadie te recibe con honores: el reino
@@ -159,7 +177,7 @@
     <div class="card"><b>TU CÓDIGO ES LA LLAVE</b><p>Sin cuentas ni correos. Cinco y cinco caracteres y vuelves a tu partida, con tu nivel y tus guardianes vencidos, desde cualquier navegador.</p></div>
   </section>
 
-  <section class="split" id="codigo">
+  <section class="split" id="code">
     <div>
       <h2>Si ya jugaste, no empiezas de cero</h2>
       <p>Entra con el código que te dimos al crear tu personaje. El reino te devuelve al punto exacto del mapa donde te quedaste, con el mismo personaje, la misma vida y los guardianes que ya venciste.</p>
@@ -180,6 +198,131 @@
     <span>Proyecto personal de estudio · no es material oficial de Anthropic</span>
     <span class="mono">CCAR-F · 347 tarjetas · 30 subdominios</span>
   </footer>
+  </div>
+
+  <!-- ===== English ===== -->
+  <div data-lang="en">
+  <section class="hero" style="background-image:url('hero.jpg')">
+    <div class="veil"></div>
+    <div class="copy">
+      <h1>The Anthropic Kingdom<br>hands out no <em>titles</em></h1>
+      <p class="lead">You are a candidate for Knighthood of the CCAR-F, and that is a privilege you have
+      to earn: cross the five domains, hunt down the creatures that hold the questions, and beat other
+      candidates in a duel. Five levels and 347 questions stand between you and the name.</p>
+      <div class="cta">
+        <a class="btn pri" href="game.html">START THE ROUND</a>
+        <a class="btn gho" href="#code-en">I already have a code</a>
+      </div>
+      <p class="hint">Desktop with a keyboard · runs in the browser · no account, no email</p>
+    </div>
+  </section>
+
+  <div class="stats">
+    <div><b>5</b><span>domains</span></div>
+    <div><b>347</b><span>questions</span></div>
+    <div><b>5</b><span>levels</span></div>
+    <div><b>60 s</b><span>per question</span></div>
+  </div>
+
+  <section class="play" id="play-en">
+    <h2>How it plays</h2>
+    <p class="intro">The kingdom <em>is</em> the syllabus. Every exam domain has its own land, its own
+    weather and its own creatures, and the questions they throw at you are the real ones: the same
+    cards, with their four options and their explanation. There are no coins and no shops; the only
+    thing that piles up is experience, and the only thing you can lose is health.</p>
+
+    <ol class="steps">
+      <li>
+        <b>You arrive as a candidate</b>
+        <p>Level one, a hundred health, not a single card in hand. Nobody greets you with honours: the
+        kingdom starts in a meadow and the creatures are already watching you.</p>
+      </li>
+      <li>
+        <b>You hunt creatures</b>
+        <p>Every creature holds one question from its domain. When it notices you, the marker over its
+        head goes from grey to amber and then to red; once it plants itself in front of you the contest
+        begins: one question, sixty seconds. Get it right and it falls. Get it wrong and it takes health
+        off you. Domain bosses survive several rounds and pay far more.</p>
+      </li>
+      <li>
+        <b>You challenge other candidates</b>
+        <p>A duel between players is five questions and twenty-five damage per miss, on whatever health
+        each of you is carrying. Just get close: press <code>1</code>, wait for their answer, and the
+        result is written into both logs.</p>
+      </li>
+      <li>
+        <b>You level up</b>
+        <p>Every correct answer leaves experience: 144 per level, five levels. When you reach the top you
+        are named <strong>Knight of the CCAR-F</strong>, which is the honour you came for. From there on
+        the kingdom stays open so you can go over the domains you are weakest at.</p>
+      </li>
+      <li>
+        <b>You come back whenever you like</b>
+        <p>Inns are shelter: nothing attacks you inside. Your character, your position and the ground you
+        have covered save themselves, and a five-and-five code puts you back at the same spot from any
+        browser.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="cards">
+    <div class="card"><b>WHAT THEY ASK YOU</b><p>Fundamentals, context, safety, deployment and evaluation: the five CCAR-F domains, one per region of the map.</p></div>
+    <div class="card"><b>NO CHEAP TRICKS</b><p>Failing really hurts —health, and sometimes the inn—, but when a fight is over you can open the review and see what you answered, which one was right and why.</p></div>
+    <div class="card"><b>YOUR CODE IS THE KEY</b><p>No accounts, no email. Five and five characters and you are back in your game, with your level and the guardians you already beat, from any browser.</p></div>
+  </section>
+
+  <section class="split" id="code-en">
+    <div>
+      <h2>If you already played, you do not start from scratch</h2>
+      <p>Come in with the code we gave you when you created your character. The kingdom puts you back at
+      the exact point of the map where you left off, with the same character, the same health and the
+      guardians you already beat.</p>
+      <p class="mono" style="color:#8d8272;font-size:12px;letter-spacing:.1em">A code looks like this:</p>
+      <span class="code">7KD2M-9QWRT</span>
+    </div>
+    <div>
+      <ul class="plain">
+        <li>There is no email sign-up.</li>
+        <li>The code also opens your study flashcards.</li>
+        <li>Lose it and you start a new character: there is no recovery.</li>
+        <li>It works on mobile, but it is built for a keyboard.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>A personal study project · not official Anthropic material</span>
+    <span class="mono">CCAR-F · 347 cards · 30 subdomains</span>
+  </footer>
+  </div>
 </div>
+<script>
+(function(){
+  var KEY = "ccarf-lang";
+  var root = document.documentElement;
+  var btn = document.getElementById("lang");
+
+  function apply(lang){
+    if (lang === "en") { root.setAttribute("data-lang", "en"); root.setAttribute("lang", "en"); }
+    else { root.setAttribute("data-lang", "es"); root.setAttribute("lang", "es"); }
+    btn.textContent = (lang === "en") ? "ES" : "EN";   // the button offers the other language
+    btn.setAttribute("aria-label", (lang === "en") ? "Cambiar a español" : "Switch to English");
+    document.title = (lang === "en")
+      ? "The Kingdom of Cards — CCAR-F"
+      : "El Reino de las Cartas — Anthropic Kingdom";
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var guess = saved || ((navigator.language || "").toLowerCase().indexOf("es") === 0 ? "es" : "en");
+  apply(guess);
+
+  btn.addEventListener("click", function(){
+    var next = (root.getAttribute("data-lang") === "en") ? "es" : "en";
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+    apply(next);
+  });
+})();
+</script>
 </body>
 </html>
