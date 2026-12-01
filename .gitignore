@@ -8,6 +8,13 @@ assets/quaternius/kk/
 assets/quaternius/opt/
 assets/mixamo/
 
+# comprimidos: nunca
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+
 # ruido local
 .probe-id
 __pycache__/
