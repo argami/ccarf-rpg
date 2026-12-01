@@ -604,6 +604,12 @@ async function cargarMonstruos(){
     out = idioma_patch.apply(out)
     out = carga_patch.apply(out)
 
+    # sello del build: dice en la propia pagina que version esta sirviendo la web
+    import datetime
+    sello = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    out = out.replace('<meta charset="utf-8">',
+                      '<meta charset="utf-8">\n<!-- build %s -->' % sello, 1)
+
     open(os.path.join(ROOT, "demo/_build_check.txt"), "w").write("ok")
     if not os.path.exists(HTML + ".bak"):
         shutil.copy(HTML, HTML + ".bak")
