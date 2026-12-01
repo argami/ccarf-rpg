@@ -14,7 +14,7 @@ OLD = """    } else {
     }"""
 
 NEW = """    } else {
-      // se planta delante y espera: el combate lo empieza el jugador con un clic
+      // it plants itself in front and waits: the player starts the fight with a click
       setAct(m, 'Idle');
       m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(dx, dz) + Math.PI, dt, 4);
       if(!m.aviso){ m.aviso = true; toast2(m.name + ' te ha visto'); }

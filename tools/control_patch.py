@@ -31,7 +31,7 @@ def apply(out):
     out = out.replace("  campoMuro();\n  guardianesCirculan(dt);\n  if(G.inDuel) tickDuelo(dt);",
                       "  campoMuro();\n  if(G.inDuel) tickDuelo(dt);", 1)
     out = out.replace("  encuentrosTick(dt);\n",
-                      "  guardianesCirculan(dt);   // después de la IA: manda la órbita del campo\n  encuentrosTick(dt);\n", 1)
+                      "  guardianesCirculan(dt);   // after the AI: the field orbit rules\n  encuentrosTick(dt);\n", 1)
     out = out.replace("    if(!m.castillo || m.dead || m.aggro) continue;",
                       "    if(!m.castillo || m.dead || G.inDuel) continue;", 1)
 
@@ -43,10 +43,10 @@ def apply(out):
     const m = mobs[i];
     if(!m.castillo || m.dead || m.aggro) continue;
     const dir = 1;
-    m.ang = campoAng + (m.a0 || 0);          // giran con el campo, no por su cuenta""",
+    m.ang = campoAng + (m.a0 || 0);          // they turn with the field, not on their own""",
 """function guardianesCirculan(dt){
   if(!mobs.length) return;
-  orbitaAng += dt * .06;                    // el mismo giro que el campo
+  orbitaAng += dt * .06;                    // the same turn as the field
   if(campo){
     campo.rotation.y = orbitaAng;
     const rej = campo.userData.rejilla;
@@ -55,7 +55,7 @@ def apply(out):
   for(let i = 0; i < mobs.length; i++){
     const m = mobs[i];
     if(!m.castillo || m.dead || m.aggro) continue;
-    m.ang = orbitaAng + (m.a0 || 0);          // giran CON el campo, no por su cuenta""", 1)
+    m.ang = orbitaAng + (m.a0 || 0);          // they turn WITH the field, not on their own""", 1)
     out = out.replace("    setAct(m, 'Walk');\n\n    const tx", "")
     out = out.replace("""    m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(tx, tz), dt, 2.2);
     setAct(m, 'Walk');""",
@@ -75,16 +75,16 @@ def apply(out):
 </style>""", 1)
 
     # 5) the field warns you as you get close and clears up with the level
-    out = out.replace("""    m.ang = campoAng + (m.a0 || 0);          // giran con el campo, no por su cuenta""",
+    out = out.replace("""    m.ang = campoAng + (m.a0 || 0);          // they turn with the field, not on their own""",
 """    if(m.a0 === undefined){ m.a0 = (window.__orbN = (window.__orbN || 0) + 1) * 2.094 - 2.094; }
-    m.ang = campoAng + m.a0;                  // giran con el campo, no por su cuenta""", 1)
+    m.ang = campoAng + m.a0;                  // they turn with the field, not on their own""", 1)
 
     out = out.replace("""function campoLatido(t){
   if(!campo) return;
   const pulso = .10 + .03 * Math.sin(t * 1.7);""",
 """function campoLatido(t){
   if(!campo) return;
-  // cuanto más nivel, más transparente: al 5 se puede cruzar
+  // the higher the level, the more transparent: at 5 you can cross
   const nv = Math.min(1, Math.max(0, ((G.lvl || 1) - 1) / (CASTILLO_NIVEL - 1)));
   const pulso = (.60 - .50 * nv) + .03 * Math.sin(t * 1.7);""", 1)
     out = out.replace("if(rej) rej.material.opacity = .34 + .10 * Math.sin(t * 1.7 + .8);",
@@ -95,7 +95,7 @@ def apply(out):
     # warning when you get CLOSE (12 m from the field), not only on impact
     out = out.replace("""function campoMuro(){""",
 """let campoAvisoEl = null;
-const CAMPO_AVISO_M = 14;      // se avisa a 14 m del campo
+const CAMPO_AVISO_M = 14;      // it warns at 14 m from the field
 
 function campoAvisoNivel(){
   if(!campoAvisoEl){
@@ -106,21 +106,21 @@ function campoAvisoNivel(){
   }
   const d = Math.hypot(me.pos.x - CASTILLO.x, me.pos.z - CASTILLO.z);
   const cerca = !puedeEntrarCastillo() && d < CASTILLO_R + CAMPO_AVISO_M && d > CASTILLO_R - 2;
-  campoAvisoEl.classList.toggle('on', cerca);   // sigue puesto mientras no te alejes
+  campoAvisoEl.classList.toggle('on', cerca);   // it stays up as long as you do not move away
 }
 
 function campoMuro(){""", 1)
-    out = out.replace("  guardianesCirculan(dt);   // después de la IA: manda la órbita del campo",
-                      "  campoAvisoNivel();\n  guardianesCirculan(dt);   // después de la IA: manda la órbita del campo", 1)
+    out = out.replace("  guardianesCirculan(dt);   // after the AI: the field orbit rules",
+                      "  campoAvisoNivel();\n  guardianesCirculan(dt);   // after the AI: the field orbit rules", 1)
 
     # 6) the guardians walk facing forward, not dragged backwards
     out = out.replace("""      setAct(m, 'Walk');
       return;
     }""",
-"""      return;                                  // los coloca guardianesCirculan
+"""      return;                                  // placed by guardianesCirculan
     }""", 1)
     out = out.replace("m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(tx, tz), dt, 2.2);",
-                      "m.g.rotation.y = Math.atan2(tx, tz);   // de cara a donde camina\n"
-                      "    if(m.mixer) m.mixer.update(dt);   // ellos no pasan por el bucle de criaturas", 1)
+                      "m.g.rotation.y = Math.atan2(tx, tz);   // facing where it walks\n"
+                      "    if(m.mixer) m.mixer.update(dt);   // they do not go through the creature loop", 1)
 
     return out

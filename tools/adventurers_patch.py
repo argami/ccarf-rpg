@@ -20,7 +20,7 @@ PERSONAJES = """const PERSONAJES = [
 # --- 1. base model: the knight instead of the skeleton ---------------------
 DATA_OLD = "const DATA = 'models/kk_warrior.glb';"
 DATA_NEW = ("const DATA = 'models/adv_knight.glb';\n"
-            "// los modelos del pack miran hacia +Z; el mundo razona en -Z\n"
+            "// the pack models face +Z; the world reasons in -Z\n"
             "const GIRO = Math.PI;")
 
 # --- 2. spawn(): do not tint models that already bring textures ------------
@@ -46,7 +46,7 @@ SPAWN_TINT_OLD = """  root.traverse(o=>{
 SPAWN_TINT_NEW = """  root.traverse(o=>{
     if(o.isMesh){
       o.castShadow = true; o.receiveShadow = true;
-      if(!color) return;                 // modelo con texturas propias: no se tiñe
+      if(!color) return;                 // model with its own textures: not tinted
       o.material = o.material.clone();
       o.material.metalness = 0.0;
       o.material.roughness = .82;
@@ -93,7 +93,7 @@ const CAPAS   = ['#00000000','#7a2f2f','#2f4f7a','#3d6b3d','#6a4a9a','#8a7440'];
 const SOMBREROS = [['ninguno','NINGUNO'],['capucha','CAPUCHA'],['mago','MAGO'],['corona','CORONA']];
 const ARMAS     = [['ninguna','NINGUNA'],['baston','BASTÓN'],['espada','ESPADA'],['hacha','HACHA']];
 const ALTURAS   = [['bajo','BAJO'],['medio','MEDIO'],['alto','ALTO']];
-// tirada inicial: cada partida propone un avatar distinto
+// initial roll: each game proposes a different avatar
 const alAzar = n => Math.floor(Math.random()*n);
 const iArm = alAzar(ASPECTOS.length), iVis = alAzar(VISORES.length), iCap = 1 + alAzar(CAPAS.length-1);
 const iSom = alAzar(SOMBREROS.length), iArm2 = alAzar(ARMAS.length), iAlt = alAzar(ALTURAS.length);
@@ -101,7 +101,7 @@ let visorElegido = VISORES[iVis], capaElegida = CAPAS[iCap];
 let sombreroElegido = SOMBREROS[iSom][0], armaElegida = ARMAS[iArm2][0], alturaElegida = ALTURAS[iAlt][0];"""
 
 CONST_NEW = PERSONAJES + """const ALTURAS   = [['bajo','BAJO'],['medio','MEDIO'],['alto','ALTO']];
-// tirada inicial: cada partida propone un personaje distinto
+// initial roll: each game proposes a different character
 const alAzar = n => Math.floor(Math.random()*n);
 const iPj = alAzar(PERSONAJES.length), iAlt = alAzar(ALTURAS.length);
 let personajeElegido = PERSONAJES[iPj].id, alturaElegida = ALTURAS[iAlt][0];"""
@@ -162,12 +162,12 @@ APLICAR_OLD_START = "function aplicarAvatar(){"
 APLICAR_OLD_END = "function pintarAvatar(){"
 
 APLICAR_NEW = """function aplicarAvatar(){
-  // el personaje ya viene vestido: aquí solo se ajusta su altura
+  // the character comes dressed: only its height is adjusted here
   const k = alturaElegida === 'bajo' ? .9 : alturaElegida === 'alto' ? 1.1 : 1;
   me.root.scale.setScalar(k * (me.root.userData.escalaBase || 1));
 }
 
-// ---------------- cambio de personaje en caliente ----------------
+// ---------------- hot character swap ----------------
 let cambioPj = 0;
 async function cambiarPersonaje(id){
   const pj = PERSONAJES.find(p=> p.id === id);
@@ -180,7 +180,7 @@ async function cambiarPersonaje(id){
     console.warn('no se pudo cargar el personaje', pj.src, e);
     return;
   }
-  if(token !== cambioPj) return;          // se eligió otro mientras cargaba
+  if(token !== cambioPj) return;          // another one was chosen while it loaded
 
   const viejo = me.root;
   const pos = viejo.position.clone(), rot = viejo.rotation.y;

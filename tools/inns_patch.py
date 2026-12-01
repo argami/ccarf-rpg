@@ -7,7 +7,7 @@ and gives health back.
 """
 import re
 
-SHOP_CSS = """  /* ---------- posada / tienda ---------- */
+SHOP_CSS = """  /* ---------- inn / shop ---------- */
   #shop{position:fixed;inset:0;z-index:45;display:none;
         background:rgba(10,8,6,.72);backdrop-filter:blur(3px);
         align-items:center;justify-content:center;padding:24px}
@@ -40,8 +40,8 @@ SHOP_HTML = """<div id="shop"><div class="dwrap swrap">
 """
 
 INNS_JS = r"""
-// ================= posadas =================
-// seis, estáticas: una en la puerta de cada zona y una en la plaza
+// ================= inns =================
+// six, static: one at the gate of each zone and one at the plaza
 const INNS = [
   {id:'P1', zone:1, nombre:'Posada de la Pradera', x:0,   z:182},
   {id:'P2', zone:2, nombre:'Posada del Desierto',  x:170, z:56},
@@ -80,7 +80,7 @@ function construirPosadas(){
     techo.rotation.y = Math.PI/4; techo.position.y = 4.05; techo.castShadow = true; g.add(techo);
     const puerta = new THREE.Mesh(new THREE.BoxGeometry(1.4,2.3,.22), madera);
     puerta.position.set(0,1.15,2.16); g.add(puerta);
-    // umbral iluminado: se ve desde lejos y marca la entrada
+    // lit threshold: visible from afar, it marks the entrance
     const umbral = new THREE.Mesh(new THREE.PlaneGeometry(2.0,2.6),
       new THREE.MeshStandardMaterial({color:'#ffcf8a', emissive:'#ffb347', emissiveIntensity:.85,
         transparent:true, opacity:.85, roughness:1}));
@@ -108,10 +108,10 @@ function construirPosadas(){
 }
 construirPosadas();
 
-// ---------------- tienda ----------------
+// ---------------- shop ----------------
 const shopEl = document.getElementById('shop');
 let tiendaAbierta = false, posadaActual = null;
-// cada jugador despierta en una de las cinco posadas de zona, nunca en la plaza
+// each player wakes at one of the five zone inns, never at the plaza
 const semillaNombre = [...(QS.get('p') || 'jugador')].reduce((a,c)=>a + c.charCodeAt(0), 0);
 const POSADA_INICIAL = INNS[semillaNombre % 5];
 let ultimaPosada = POSADA_INICIAL;
@@ -204,7 +204,7 @@ addEventListener('keydown', e=>{
 });""")
 
     # death: you wake up at the last inn used
-    swap("""    me.pos.set(0, 0, 6);            // posada (placeholder: el punto de salida)""",
+    swap("""    me.pos.set(0, 0, 6);            // inn (placeholder: the exit point)""",
          """    me.pos.set(ultimaPosada.x, 0, ultimaPosada.z + 4);
     me.heading = Math.PI;""")
 
@@ -232,7 +232,7 @@ def post_patch(html: str) -> str:
     toast.style.display='block';
     toast.textContent = near.m.name + ' — pulsa E para retarlo';
   } else if(!G.inDuel && !G.dead && toastT <= 0) toast.style.display='none';""",
-         """  // posada más cercana: respawn, referencia y tienda
+         """  // nearest inn: respawn, landmark and shop
   posadaCerca = null;
   INNS.forEach(p=>{
     const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
@@ -248,7 +248,7 @@ def post_patch(html: str) -> str:
     toast.textContent = near.m.name + ' — pulsa E para retarlo';
   } else if(!G.inDuel && !G.dead && toastT <= 0) toast.style.display='none';
 
-  // comer: canalización que se pierde si te retan
+  // eating: a channel that is lost if you are challenged
   if(G.comiendo){
     if(G.inDuel){ G.comiendo = null; toast2('se te ha caído la comida'); }
     else {
@@ -280,7 +280,7 @@ def post_patch(html: str) -> str:
     swap(
         """mobs.forEach(()=>{ const d=document.createElement('div'); d.className='dot';
   d.style.background='#ff9a8a'; mini.appendChild(d); });""",
-        """// minimapa: el mundo entero, de -1000 a +1000
+        """// minimap: the whole world, from -1000 to +1000
 const MM = 132, MM_HALF = 520, MM_S = MM / (MM_HALF*2);
 function makeDot(color, size){
   const d = document.createElement('div');
@@ -318,12 +318,12 @@ const innDots = INNS.map(()=> makeDot('#ffd479', 5));""")
          "d.style.background = pl.isMe ? '#ffffff' : '#8fb0d8';")
 
     swap(
-        """  // minimapa
+        """  // minimap
   players.forEach((pl,i)=>{
     dots[i].style.left = (66 + pl.pos.x/600*128) + 'px';
     dots[i].style.top  = (66 + pl.pos.z/600*128) + 'px';
   });""",
-        """  // minimapa: todo el mapa, siempre
+        """  // minimap: the whole map, always
   players.forEach((pl,i)=> mmAt(dots[i], pl.pos.x, pl.pos.z));
   mmAt(castleDot, 0, 0);
   INNS.forEach((p,i)=>{

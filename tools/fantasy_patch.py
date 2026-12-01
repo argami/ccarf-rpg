@@ -12,7 +12,7 @@ DATA_NEW = "const DATA = 'models/kk_warrior.glb';"
 
 SCALE_OLD = "  const root = skeletonClone(gltf.scene);"
 SCALE_NEW = """  const root = skeletonClone(gltf.scene);
-  {  // los packs de KayKit vienen a otra escala: se fija la altura real
+  {  // KayKit packs come at another scale: the real height is pinned
     root.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(root);
     const talla = bb.max.y - bb.min.y;
@@ -25,7 +25,7 @@ SCALE_NEW = """  const root = skeletonClone(gltf.scene);
 
 CLIPS_OLD = "gltf.animations.forEach(c=> CLIPS[c.name] = c);"
 CLIPS_NEW = """gltf.animations.forEach(c=> CLIPS[c.name] = c);
-// KayKit no llama a sus clips Idle/Walk/Run: se resuelven por parecido
+// KayKit does not name its Idle/Walk/Run clips: they are resolved by similarity
 CLIPS.Idle = CLIPS.Idle || clipBy(gltf.animations, 'Idle') || gltf.animations[0];
 CLIPS.Walk = CLIPS.Walk || clipBy(gltf.animations, 'Walking') || clipBy(gltf.animations, 'Walk') || CLIPS.Idle;
 CLIPS.Run  = CLIPS.Run  || clipBy(gltf.animations, 'Running') || CLIPS.Walk;"""

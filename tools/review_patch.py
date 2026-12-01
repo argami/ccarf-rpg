@@ -6,7 +6,7 @@ It also raises each question's clock from 20 s to 60 s.
 import sys
 
 CSS = """
-/* ---------- repaso del combate ---------- */
+/* ---------- fight review ---------- */
 #repa{
   position:fixed; inset:0; z-index:62; display:none;
   align-items:center; justify-content:center; padding:20px;
@@ -65,7 +65,7 @@ HTML = """
 """
 
 JS = r"""
-// repaso del combate: que preguntaron, que contestaste y que era correcto
+// fight review: what was asked, what you answered and what was right
 function abrirRevision(rev){
   if(!rev || !rev.d) return;
   const d = rev.d, res = rev.res || 'fin';
@@ -147,9 +147,9 @@ def apply(out: str) -> str:
 
     # open the review when the duel closes (and also if you get killed)
     out = _sub(out,
-        "  try{ if(jugando) guardarPartida(); }catch(e){}   // el combate se guarda al momento",
+        "  try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot",
         "  try{ abrirRevision(window.__rev); }catch(e){}\n"
-        "  try{ if(jugando) guardarPartida(); }catch(e){}   // el combate se guarda al momento",
+        "  try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot",
         "abrir")
     out = _sub(out,
         "    toast2('despiertas en la posada con la mitad de la vida');",

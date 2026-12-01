@@ -128,7 +128,7 @@ def main():
         """const cSand = new THREE.Color('#ded0a8'), cDry = new THREE.Color('#c8b586'), cMoss = new THREE.Color('#8f9c72');""",
         """const cSand = new THREE.Color('#ded0a8'), cDry = new THREE.Color('#c8b586'), cMoss = new THREE.Color('#8f9c72');
 const ZONE_COL = ZONES.map(z=>[new THREE.Color(z.ground[0]), new THREE.Color(z.ground[1])]);
-// peso de cada zona en un punto (1 dentro, 0 fuera del todo)
+// weight of each zone at a point (1 inside, 0 fully outside)
 function zoneWeight(z, x, zz){
   const d = Math.hypot(x-z.cx, zz-z.cz);
   const inner = z.r*.55, outer = z.r*1.12;
@@ -156,7 +156,7 @@ function zoneAt(x, zz){
   const patch = .5+.5*Math.sin(x*.045)*Math.cos(z*.038);
   const c = cSand.clone().lerp(cMoss, THREE.MathUtils.clamp(t*.6+patch*.55,0,1));
   c.lerp(cDry, (.5+.5*Math.sin(x*.9+z*.7))*.18);
-  // bioma: el suelo manda dentro de cada zona
+  // biome: the ground rules inside each zone
   ZONES.forEach((zn,zi)=>{
     const w = zoneWeight(zn, x, z);
     if(w <= 0) return;
@@ -180,8 +180,8 @@ function inst(geo, color, n, cast=true){
   m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m;
 }
 
-// ---------- flora por bioma ----------
-// pradera: matas de hierba alta
+// ---------- flora per biome ----------
+// prairie: clumps of tall grass
 {
   const g = new THREE.ConeGeometry(.34, 1.5, 5);
   const mesh = inst(g, '#8fae62', 1900, false);
@@ -197,7 +197,7 @@ function inst(geo, color, n, cast=true){
   }
   mesh.count = n;
 }
-// desierto: cactus de saguaro
+// desert: saguaro cacti
 {
   const g = new THREE.CylinderGeometry(.34,.42,3.1,7);
   const mesh = inst(g, '#6f8f52', 700);
@@ -222,7 +222,7 @@ function inst(geo, color, n, cast=true){
   }
   mesh.count = n; arms.count = na;
 }
-// nieve: abetos y neveros
+// snow: firs and snowfields
 {
   const g = new THREE.ConeGeometry(1.9, 5.2, 7);
   const mesh = inst(g, '#dfe9f2', 950);
@@ -244,7 +244,7 @@ function inst(geo, color, n, cast=true){
   }
   mesh.count = n; tr.count = n;
 }
-// bosque: arboleda densa + setas
+// forest: dense grove + mushrooms
 {
   const g = new THREE.ConeGeometry(2.1, 4.6, 7);
   const mesh = inst(g, '#3f5f3c', 620);
@@ -266,7 +266,7 @@ function inst(geo, color, n, cast=true){
   }
   mesh.count = n; tr.count = n;
 }
-// sabana: acacias de copa plana
+// savanna: flat-topped acacias
 {
   const g = new THREE.CylinderGeometry(1.9, 2.1, .55, 8);
   const mesh = inst(g, '#8d9a4e', 620);
@@ -288,7 +288,7 @@ function inst(geo, color, n, cast=true){
   }
   mesh.count = n; tr.count = n;
 }
-// rocas sueltas por todo el mapa
+// loose rocks all over the map
 const rockG = new THREE.IcosahedronGeometry(1.1,0);
 const rocks = inst(rockG, '#a8a190', 260);
 for(let i=0;i<260;i++){
@@ -321,7 +321,7 @@ rocks.instanceColor.needsUpdate = true;
     m.acts[name].reset().fadeIn(.2).play();
     m.curAct = name;
   }
-  // paseo de las criaturas de la zona: vagan dentro de su bioma
+  // zone creature roaming: they wander inside their biome
   function wanderMob(m, dt){
     m.wanderT -= dt;
     if(m.wanderT <= 0){
@@ -399,9 +399,9 @@ const zoneEl = document.getElementById('zone');
 let znHud = 0;""",
     )
     swap(
-        """  // etiquetas
+        """  // labels
   cam.updateMatrixWorld();""",
-        """  // zona actual en el HUD
+        """  // current zone in the HUD
   const znNow = zoneAt(me.pos.x, me.pos.z);
   const znId = znNow ? znNow.id : 0;
   if(znId !== znHud){
@@ -411,7 +411,7 @@ let znHud = 0;""",
       : 'CAMINO · ENTRE ZONAS';
   }
 
-  // etiquetas
+  // labels
   cam.updateMatrixWorld();""",
     )
 
@@ -432,7 +432,7 @@ ultimaPosada = POSADA_INICIAL;""",
          """      const sp = (sprint ? 7.6 : 3.8) * (backpedal ? 0.55 : 1);
       const px0 = me.pos.x, pz0 = me.pos.z;
       me.pos.addScaledVector(v, sp*dt);
-      // el cauce es profundo: no se cruza salvo por el puente
+      // the channel is deep: you cannot cross except by the bridge
       if(cauce(me.pos.x, me.pos.z) > 1.8 && !enPuente(me.pos.x, me.pos.z)){
         me.pos.x = px0; me.pos.z = pz0;
       }
@@ -445,7 +445,7 @@ ultimaPosada = POSADA_INICIAL;""",
     new_mobs = """const MON_GLTF = {};
 const RINGCOL = {1:'#7fa85c',2:'#d8b878',3:'#cfe0ef',4:'#4f7a52',5:'#c2a961'};
 
-// clip por sufijo: los packs de Quaternius nombran "CharacterArmature|Walk"
+// clip by suffix: the Quaternius packs name them "CharacterArmature|Walk"
 function clipBy(animations, suffix){
   return animations.find(c=> c.name.toLowerCase().endsWith('|'+suffix.toLowerCase()))
       || animations.find(c=> c.name.toLowerCase().includes(suffix.toLowerCase()));
@@ -474,7 +474,7 @@ async function cargarMonstruos(){
   await Promise.all(ids.map(async id=>{
     try{
       const g = await new GLTFLoader().loadAsync(MON_SRC[id]);
-      // el pack trae los colores en valores lineales muy oscuros: se aclaran una sola vez
+      // the pack ships colours in very dark linear values: they are brightened only once
       g.scene.traverse(o=>{
         if(o.isMesh && o.material && o.material.color){
           o.material.color.convertLinearToSRGB();

@@ -19,7 +19,7 @@ OLD_CERRAR = """function cerrarDuelo(res){
 }"""
 
 NEW_CERRAR = """function apartarDelCombate(m){
-  // el bicho se queda atras y sin ganas de pelea unos segundos
+  // the creature is left behind and unwilling to fight for a few seconds
   if(m){ m.aggro = false; m.cool = 25; }
   const x0 = m ? m.pos.x : me.pos.x, z0 = m ? m.pos.z : me.pos.z;
   let destino = null;
@@ -45,7 +45,7 @@ function cerrarDuelo(res){
   if(ultimoMob){ apartarDelCombate(ultimoMob); ultimoMob = null; }
   toast2(res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
         : res==='escapa' ? 'escapas del combate' : 'empate');
-  try{ if(jugando) guardarPartida(); }catch(e){}   // el combate se guarda al momento
+  try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot
 }"""
 
 HTML_OLD = """    <div class="dtimer"><i id="dTimer"></i></div>
@@ -56,7 +56,7 @@ HTML_NEW = """    <div class="dtimer"><i id="dTimer"></i></div>
     <button id="dFlee" title="salir del combate perdiendo un poco de experiencia">escapar <b>\u2212$exp exp</b></button>"""
 
 CSS = """
-/* ---------- escapar del duelo ---------- */
+/* ---------- fleeing the duel ---------- */
 #duel .dcard{ position:relative }
 #dFlee{
   display:none; position:absolute; right:12px; top:10px; z-index:3;

@@ -14,7 +14,7 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CSS = r"""
-/* ---------- conmutador de idioma ---------- */
+/* ---------- language switch ---------- */
 #idioma{
   position:fixed; right:14px; bottom:14px; z-index:72;
   display:none; align-items:center; gap:2px; padding:3px 5px; border-radius:7px;
@@ -31,9 +31,9 @@ CSS = r"""
   color:#f2e6c6; background:rgba(200,162,74,.16); border-color:rgba(212,172,86,.5)
 }
 #idioma i{ font-style:normal; color:#4e4a40 }
-/* solo en la pantalla de entrada: dentro del juego el idioma vive en ajustes */
+/* only on the entry screen: inside the game the language lives in settings */
 body:has(#gate:not(.off)) #idioma{ display:flex }
-/* se aparta cuando hay algo delante: careo, repaso, ayuda, confirmacion */
+/* it steps aside when something is in front: face-off, review, help, confirmation */
 body:has(#duel.on) #idioma,
 body:has(#repa.on) #idioma,
 body:has(#keys.on) #idioma,
@@ -46,7 +46,7 @@ HTML = r"""
 """
 
 JS_TMPL = r"""
-// ================= idioma (es / en) =================
+// ================= language (es / en) =================
 const I18N_KEY = 'ccarf_idioma';
 const DICC = __DICC__;
 let IDIOMA = 'es';
@@ -62,7 +62,7 @@ const RXB = _sueltas.length
   ? new RegExp('(?<![\\p{L}\\p{N}])(?:' + _sueltas.map(_esc).join('|') + ')(?![\\p{L}\\p{N}])', 'gu')
   : null;
 
-// no se traduce nada de dentro de la pregunta: ya viene en ingles
+// nothing inside the question is translated: it already comes in English
 const SIN_TOCAR = '#dQ,#dSc,#dOpts,#dRounds,#rpList,#cgZonas';
 
 function tr(txt){
@@ -81,7 +81,7 @@ function _texto(nodo){
   const base = _ORIG.get(nodo);
   let nuevo;
   if(IDIOMA === 'en'){
-    // se compara sin saltos de linea ni sangria: el HTML parte las frases
+    // compared without line breaks or indentation: the HTML splits the sentences
     const limpio = base.replace(/[ \t\n\r]+/g, ' ').trim();
     if(!limpio) return;
     nuevo = tr(limpio);
@@ -148,7 +148,7 @@ function ponerIdioma(l){
 
 (function arrancarIdioma(){
   marcarIdioma();
-  // cualquier boton con data-l cambia el idioma (esquina de la entrada y ajustes del juego)
+  // any button with data-l changes the language (entry corner and in-game settings)
   document.addEventListener('click', function(ev){
     const b = ev.target && ev.target.closest ? ev.target.closest('[data-l]') : null;
     if(b) ponerIdioma(b.dataset.l);

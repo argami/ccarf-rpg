@@ -18,7 +18,7 @@ HTML_NEW = """<div id="confirm"><div class="cfw">
 <div id="gate">"""
 
 CSS = """
-/* ---------- modal de confirmacion ---------- */
+/* ---------- confirmation modal ---------- */
 #confirm{
   position:fixed; inset:0; z-index:60; display:none;
   align-items:center; justify-content:center;
@@ -56,7 +56,7 @@ CSS = """
 </style>"""
 
 JS = """
-// ---------------- modales de confirmacion ----------------
+// ---------------- confirmation modals ----------------
 let modalAbierto = false;
 function confirmar(titulo, texto, si, no, onSi, onNo){
   $('cfTitle').textContent = titulo;
@@ -90,7 +90,7 @@ function pedirEscape(){
 
 try{
   if($('dFlee')) $('dFlee').onclick = ()=> pedirEscape();
-  // gancho de prueba: simula un reto de otro jugador
+  // test hook: simulates a challenge from another player
   window.__cfSimulaReto = (nombre)=> pvpRecibe({ t:'reto', de:'remoto-1', nombre: nombre || 'gama' });
 }catch(e){}
 """

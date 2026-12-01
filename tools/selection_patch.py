@@ -1,7 +1,7 @@
 """No floating names: clicking on a creature or another player opens a box with
 its name and level, much like your own health panel."""
 
-CSS = """  /* ---------- selección: nada de nombres flotando ---------- */
+CSS = """  /* ---------- selection: no floating names ---------- */
   .tag{display:none!important}
   #sel{position:fixed;left:16px;bottom:104px;z-index:26;min-width:186px;display:none;
        padding:9px 11px 10px;border-radius:10px;
@@ -28,8 +28,8 @@ CSS = """  /* ---------- selección: nada de nombres flotando ---------- */
 
 
 JS = """
-// ================== selección con el ratón ==================
-// ni jugadores ni criaturas llevan nombre flotando: se pulsa sobre ellos y sale un cuadro
+// ================== mouse selection ==================
+// neither players nor creatures carry floating names: you press on them and a box appears
 let sel = null;                                  // { kind:'mob'|'player', ref }
 
 const selBox = (() => {
@@ -44,7 +44,7 @@ const selBox = (() => {
   return d;
 })();
 
-// el boton del cuadro es la unica via (aparte de la E) para empezar el combate
+// the box button is the only way (besides E) to start the fight
 selBox.querySelector('#selPelear').onclick = () => {
   if(!sel) return;
   if(sel.kind === 'mob'){
@@ -54,13 +54,13 @@ selBox.querySelector('#selPelear').onclick = () => {
     if(d > 20){ toast2('demasiado lejos: acércate para pelear'); return; }
     empezarDuelo('mob', m);
   } else {
-    pvpTecla();                       // reta al jugador que tengas al lado
+    pvpTecla();                       // challenges the player next to you
   }
 };
 
 const nivelDeMob = m => m.boss ? 5 : (m.qs === 1 ? 1 : m.qs === 2 ? 2 : 4);
-const DIST_SELECCION = 20;       // ~6 veces el alcance de ataque (3,1 m)
-  const DIST_SELECCION_GUARD = 56; // guardianes: giran a 40 m, fuera del alcance normal
+const DIST_SELECCION = 20;       // ~6 times the attack reach (3.1 m)
+  const DIST_SELECCION_GUARD = 56; // guardians: they circle at 40 m, beyond normal reach
 
 const rayo = new THREE.Raycaster();
 let pulsX = 0, pulsY = 0;
@@ -71,8 +71,8 @@ function objetivoEn(cx, cy){
     ((cx - r.left) / r.width) * 2 - 1,
     -((cy - r.top) / r.height) * 2 + 1), cam);
   const grupos = [];
-  // los guardianes del castillo giran a 40 m y el campo de fuerza te frena antes,
-  // asi que se les da mas alcance: si no, no habia forma de clicarlos nunca
+  // the castle guardians circle at 40 m and the force field stops you earlier,
+  // so they get more reach: otherwise there was no way to ever click them
   const alcance = m => m && m.circula ? DIST_SELECCION_GUARD : DIST_SELECCION;
   const cerca = (m) => Math.hypot(m.pos.x - me.pos.x, m.pos.z - me.pos.z) <= alcance(m);
   const cercaDeMi = (x, z) => Math.hypot(x - me.pos.x, z - me.pos.z) <= DIST_SELECCION;
@@ -88,8 +88,8 @@ function objetivoEn(cx, cy){
     }
   }
 
-  // segunda pasada: los modelos animados no siempre coinciden con su caja, así que
-  // también vale pulsar cerca de donde se ve la criatura en pantalla
+  // second pass: animated models do not always match their box, so
+  // clicking near where the creature is seen on screen counts too
   let mejor = null, mejorD = 70;
   const ver = (x, y, z, obj, kind) => {
     const p = new THREE.Vector3(x, y, z).project(cam);
@@ -107,8 +107,8 @@ function objetivoEn(cx, cy){
     if(!p.root || p.isMe || !cercaDeMi(p.pos.x, p.pos.z)) continue;
     ver(p.pos.x, p.root.position.y + 1.1, p.pos.z, p, 'player');
   }
-  // tercera pasada: lo que se te pega encima. Si nada ha respondido y hay una
-  // criatura a menos de 6 m, vale la que esté más cerca del clic en pantalla
+  // third pass: what sticks to you. If nothing answered and there is a
+  // creature within 6 m, the one nearest the click on screen wins
   if(!mejor){
     let cand = null, candD = Infinity;
     for(const m of mobs){
@@ -120,7 +120,7 @@ function objetivoEn(cx, cy){
       if(p.z > 1) continue;
       const sx = (p.x * .5 + .5) * r.width + r.left, sy = (-p.y * .5 + .5) * r.height + r.top;
       const d2 = Math.hypot(sx - cx, sy - cy);
-      const tope = d3 < 2 ? Infinity : 260;      // pegado: cualquier punto de la pantalla vale
+      const tope = d3 < 2 ? Infinity : 260;      // stuck: any point on screen counts
       if(d2 > tope) continue;
       if(d2 < candD){ candD = d2; cand = m; }
     }
@@ -151,7 +151,7 @@ function pintarSel(){
     ? Math.max(0, Math.min(100, (o.hp || 0) / 100 * 100))
     : 100;
   selBox.querySelector('.bar i').style.width = pct + '%';
-  // el clic solo enseña la ficha: pelear es cosa del boton (o de la E)
+  // the click only shows the card: fighting is up to the button (or E)
   const boton = selBox.querySelector('#selPelear');
   const dObj = Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z);
   const aTiro = sel.kind === 'mob' ? dObj <= 20 : dObj <= 12;
@@ -161,13 +161,13 @@ function pintarSel(){
   selBox.classList.add('on');
 }
 
-// aro de resalte: al pasar por encima y al dejar seleccionado
+// highlight ring: on hover and while selected
 function aroResalte(color, op){
   const a = new THREE.Mesh(new THREE.RingGeometry(.88, 1.14, 44),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op,
       side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
   a.rotation.x = -Math.PI / 2;
-  a.renderOrder = 999;   // que no se lo coma el terreno ni el propio modelo
+  a.renderOrder = 999;   // so neither the ground nor the model itself swallows it
   a.visible = false;
   scene.add(a);
   return a;
@@ -202,7 +202,7 @@ try {
 canvasEl.addEventListener('pointermove', e => {
   if(dragging || !jugando) return;
   const ahora = performance.now();
-  if(ahora - hoverT < 55) return;           // no hace falta a cada píxel
+  if(ahora - hoverT < 55) return;           // it is not needed at every pixel
   hoverT = ahora;
   hover = objetivoEn(e.clientX, e.clientY);
   canvasEl.style.cursor = hover ? 'pointer' : 'grab';
@@ -219,11 +219,11 @@ let nClics = 0;
 canvasEl.addEventListener('pointerdown', e => { pulsX = e.clientX; pulsY = e.clientY; }, true);
 canvasEl.addEventListener('pointerup', e => {
   nClics++;
-  if(Math.hypot(e.clientX - pulsX, e.clientY - pulsY) > 10) return;   // ha sido arrastre de cámara
+  if(Math.hypot(e.clientX - pulsX, e.clientY - pulsY) > 10) return;   // it was a camera drag
   if(!jugando || G.inDuel || G.dead) return;
   sel = objetivoEn(e.clientX, e.clientY);
   pintarSel();
-  // el clic solo enseña la ficha; para pelear, el boton del cuadro o la E
+  // the click only shows the card; to fight, the box button or E
 });
 """
 

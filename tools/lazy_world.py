@@ -11,7 +11,7 @@ START = "const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);"
 END = "const ringGeo = new THREE.TorusGeometry(1.05,.06,8,26);"
 
 WRAPPER_HEAD = """
-// ---------------- mundo (se construye al entrar) ----------------
+// ---------------- world (built on entry) ----------------
 let mundoListo = false;
 """
 
@@ -25,7 +25,7 @@ def apply(html: str) -> str:
 
     # h(), cauce() and RIVER_PTS stay global: the preview needs them
     try:
-        r0 = block.index("// ================= río")
+        r0 = block.index("// ================= river")
         r1 = block.index("const cSand")
         puro = block[r0:r1]
         block = block[:r0] + block[r1:]

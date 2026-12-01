@@ -5,9 +5,9 @@ which live only there.
 """
 
 BLOQUE = r"""
-// ================== el castillo: campo de fuerza y guardianes ==================
-const CASTILLO_R = 24;            // radio del campo (la muralla está en 18,7)
-const CASTILLO_NIVEL = 5;         // el nivel máximo: aquí se acaba el juego
+// ================== the castle: force field and guardians ==================
+const CASTILLO_R = 24;            // field radius (the wall is at 18.7)
+const CASTILLO_NIVEL = 5;         // the max level: the game ends here
 let campo = null, campoAro = null, campoAviso = 0, campoAng = 0;
 let GUARDIANES_OK = false;
 
@@ -29,7 +29,7 @@ function texturaRejilla(){
 function construirCampo(){
   const geo = new THREE.CylinderGeometry(CASTILLO_R, CASTILLO_R, 34, 72, 1, true);
 
-  // cuerpo: un velo azul tenue
+  // body: a faint blue veil
   const velo = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
     color: '#0a2551', transparent: true, opacity: .52, side: THREE.DoubleSide,
     depthWrite: false }));
@@ -37,7 +37,7 @@ function construirCampo(){
   velo.renderOrder = 3;
   scene.add(velo);
 
-  // rejilla: es lo que hace que se lea como un campo de fuerza
+  // grid: it is what makes it read as a force field
   const rejilla = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({
     map: texturaRejilla(), transparent: true, opacity: .40, side: THREE.DoubleSide,
     depthWrite: false }));
@@ -62,7 +62,7 @@ function construirCampo(){
 
 function puedeEntrarCastillo(){ return G.lvl >= CASTILLO_NIVEL; }
 
-/** el campo empuja hacia fuera mientras no tengas el nivel */
+/** the field pushes you out while you lack the level */
 function campoMuro(){
   if(puedeEntrarCastillo() || !campo) return;
   const dx = me.pos.x - CASTILLO.x, dz = me.pos.z - CASTILLO.z;
@@ -89,8 +89,8 @@ function campoLatido(t){
   if(rej) rej.rotation.y = t * .06;
 }
 
-// --- los guardianes: dan vueltas al castillo por fuera, en un anillo que no pueden
-// cruzar. Nadie entra ahí dentro: ni el jugador (campo) ni ellos (anillo fijo).
+// --- the guardians: they circle the castle outside, on a ring they cannot
+// cross. Nobody gets in there: neither the player (field) nor them (fixed ring).
 const ANILLO_R = 34, ANILLO_R0 = 29, ANILLO_R1 = 39;
 
 function sectorAnillo(cx, cz, r0, r1, a0, a1, n){
@@ -124,7 +124,7 @@ async function cargarGuardianes(){
       });
       const m = mobs[mobs.length - 1];
       if(m){
-        // crearMob no copia estas marcas: se ponen aquí o el bicho se pone a pasear
+        // crearMob does not copy these flags: set them here or the creature starts strolling
         m.circula = true; m.castillo = true; m.boss = true;
         m.ang = am; m.a0 = g.a0;
       }
@@ -132,13 +132,13 @@ async function cargarGuardianes(){
   }
 }
 
-/** dan vueltas alrededor del castillo, siempre en el anillo, nunca hacia dentro */
+/** they circle the castle, always on the ring, never inwards */
 function guardianesCirculan(dt){
   for(let i = 0; i < mobs.length; i++){
     const m = mobs[i];
     if(!m.castillo || m.dead || m.aggro) continue;
     const dir = 1;
-    m.ang = campoAng + (m.a0 || 0);          // giran con el campo, no por su cuenta
+    m.ang = campoAng + (m.a0 || 0);          // they turn with the field, not on their own
     const x = CASTILLO.x + Math.cos(m.ang) * ANILLO_R;
     const z = CASTILLO.z + Math.sin(m.ang) * ANILLO_R;
     m.pos.set(x, 0, z);
@@ -173,7 +173,7 @@ def apply(out):
     # 2b) the castle sits on the terrain: base down to the lowest point of its footprint
     viejo_y = "  const y0 = h(CASTILLO.x, CASTILLO.z) + .1;"
     nuevo_y = (
-        "  // nada de castillos flotando: se baja hasta el punto más bajo de su huella\n"
+        "  // no floating castles: it drops to the lowest point of its footprint\n"
         "  let yMin = h(CASTILLO.x, CASTILLO.z);\n"
         "  for(let i = 0; i < 32; i++){\n"
         "    const a = i / 32 * Math.PI * 2;\n"
@@ -189,13 +189,13 @@ def apply(out):
     out = out.replace("  construirCastillo();\n", "  construirCastillo();\n  construirCampo();\n", 1)
 
     # 4) the field pushes the player without the level
-    out = out.replace("      me.speed = sp;\n", "      me.speed = sp;\n      campoMuro();          // el campo de fuerza del castillo\n", 1)
+    out = out.replace("      me.speed = sp;\n", "      me.speed = sp;\n      campoMuro();          // the castle force field\n", 1)
 
     # 5) heartbeat in the loop
     orbita = (
       "function wanderMob(m, dt){\n"
       "    if(m.circula){\n"
-      "      // orbita solidaria con el campo de fuerza: mismo giro, mismo radio\n"
+      "      // orbits together with the force field: same turn, same radius\n"
       "      m.ang = campoAng + (m.a0 || 0);\n"
       "      const x = CASTILLO.x + Math.cos(m.ang) * ANILLO_R;\n"
       "      const z = CASTILLO.z + Math.sin(m.ang) * ANILLO_R;\n"
@@ -219,17 +219,17 @@ def apply(out):
     # 7) the inside of the castle is no refuge: that is where the fighting happens
     viejo = ("const enCiudad = (x, z) =>\n"
              "  INNS.some(p => Math.hypot(p.x-x, p.z-z) < TOWN_R) ||\n"
-             "  Math.hypot(x, z) < PLAZA_R + 10;      // la plaza también es refugio")
+             "  Math.hypot(x, z) < PLAZA_R + 10;      // the plaza is a refuge too")
     nuevo = ("const enCiudad = (x, z) => {\n"
              "  if(INNS.some(p => Math.hypot(p.x-x, p.z-z) < TOWN_R)) return true;\n"
              "  const d0 = Math.hypot(x, z);\n"
-             "  return d0 < PLAZA_R + 10 && d0 > CASTILLO_R;   // la plaza es refugio, el castillo no\n"
+             "  return d0 < PLAZA_R + 10 && d0 > CASTILLO_R;   // the plaza is a refuge, the castle is not\n"
              "};")
     if viejo in out:
         out = out.replace(viejo, nuevo, 1)
 
     # 8) the support block
-    ancla = "// ---------------- vida: se recupera con el tiempo"
+    ancla = "// ---------------- health: regenerates over time"
     assert ancla in out, "health block anchor"
     out = out.replace(ancla, BLOQUE.strip() + "\n\n" + ancla, 1)
     return out

@@ -9,7 +9,7 @@ REPL = [
     ("  if(d < 8) return 6.2;\n  const t = (d - 8) / 20;\n  return 6.2 * (1 - t*t*(3-2*t));",
      "  if(d < 6) return 2.2;\n  const t = (d - 6) / 18;\n  return 2.2 * (1 - t*t*(3-2*t));"),
     # the sheet of water rests on the terrain
-    ("  const nivel = h(x, z) + 3.9;          // dentro del cauce excavado",
+    ("  const nivel = h(x, z) + 3.9;          // inside the dug channel",
      "  const nivel = h(x, z) + .45;          // apoyada en el terreno, no flotando"),
     ("  const N = 160, ANCHO = 11;", "  const N = 160, ANCHO = 12;"),
     # no tree, cactus or rock inside the water: only on the sides
