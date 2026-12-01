@@ -1,21 +1,21 @@
-# la web publicada se genera aparte: su propio repo, en la carpeta site/
+# the published site is generated elsewhere: its own branch, checked out in site/
 site/
 
-# material original de modelos que no hace falta para construir
+# original model material the build does not need
 assets/quaternius/bestiary/
 assets/quaternius/bestiary.zip
 assets/quaternius/kk/
 assets/quaternius/opt/
 assets/mixamo/
 
-# comprimidos: nunca
+# archives: never
 *.zip
 *.7z
 *.rar
 *.tar
 *.gz
 
-# ruido local
+# local noise
 .probe-id
 __pycache__/
 *.pyc
