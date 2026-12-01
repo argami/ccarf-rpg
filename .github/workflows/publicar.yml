@@ -40,7 +40,7 @@ jobs:
         run: |
           test -s site/juego.html
           test -s site/index.html
-          test -s site/.nojekyll
+          test -f site/.nojekyll
           n=$(ls site/models/*.glb | wc -l)
           echo "modelos publicados: $n"
           test "$n" -ge 20
