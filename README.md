@@ -49,10 +49,21 @@ ejecuta los pasos en el orden en que se pasan.
 
 ## Publicar
 
+Basta con subir el código:
+
 ```bash
-mise exec python@3.14.6 -- python tools/build_arena.py
-mise exec python@3.14.6 -- python tools/make_site.py
-cd site && git add -A && git commit -m "..." && git push
+git add -A && git commit -m "..." && git push origin main
 ```
 
-`site/` empuja a `gh-pages`; GitHub Pages tarda medio minuto en servir el build nuevo.
+El workflow `.github/workflows/publicar.yml` construye el juego, lo vuelca en `gh-pages` y
+GitHub Pages lo sirve medio minuto después. Si el build sale vacío o se queda sin modelos, el
+job falla y no publica nada: la web anterior sigue en pie.
+
+Cada build lleva su sello en el HTML, útil para saber qué está sirviendo la web:
+
+```bash
+curl -s https://argami.github.io/ccarf-rpg/juego.html | grep -o '<!-- build [^>]*-->'
+```
+
+Publicar a mano sigue siendo posible (`build_arena` + `make_site` + commit en `site/` y push a
+`gh-pages`), pero antes hay que `git -C site pull` para no pisar lo que subió el bot.
