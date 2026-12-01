@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:0;background:transparent;color:var(--foreground);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5
+  }
+  h1{font-size:14px;letter-spacing:.2em;text-transform:uppercase;margin:0 0 6px;font-weight:600}
+  .lead{margin:0 0 16px;color:var(--muted-foreground);font-size:12px;max-width:78ch}
+  h2{font-size:11px;letter-spacing:.18em;text-transform:uppercase;margin:16px 0 7px;font-weight:600;color:var(--muted-foreground)}
+
+  .frame{
+    position:relative;width:100%;aspect-ratio:900/330;overflow:hidden;
+    border-radius:10px;border:1px solid var(--border);background:#0c1117
+  }
+  .frame.slim{aspect-ratio:900/96}
+  .scene{
+    position:absolute;left:0;top:0;width:900px;transform-origin:0 0;overflow:hidden;color:#e8dcc0;
+    background:
+      radial-gradient(60% 80% at 40% 120%,rgba(70,86,58,.45),transparent 68%),
+      radial-gradient(70% 90% at 8% -10%,rgba(34,52,68,.75),transparent 72%),
+      linear-gradient(180deg,#0d1720,#141d26 45%,#18211c 72%,#212a1c)
+  }
+  #a{height:330px} #b{height:96px}
+  .scene::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(6% 16% at 44% 82%,rgba(8,11,9,.75),transparent 72%),
+      radial-gradient(5% 13% at 52% 88%,rgba(8,11,9,.7),transparent 72%),
+      radial-gradient(9% 4% at 38% 96%,rgba(226,185,94,.14),transparent 74%)
+  }
+  .scene::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(110% 80% at 50% 45%,transparent 55%,rgba(0,0,0,.55) 100%)
+  }
+
+  /* ===================== registro (sólo lectura) ===================== */
+  /* registro: a la derecha, sin marco ni fondo; el cromo aparece al pasar el ratón */
+  .chat{
+    position:absolute;left:18px;bottom:22px;width:276px;padding:9px 11px;
+    transition:background .18s ease,border-color .18s ease;
+    background:transparent;border:1px solid transparent;border-radius:5px;
+    box-shadow:none;transition:background .18s ease,border-color .18s ease
+  }
+  .chat:hover{
+    background:linear-gradient(180deg,rgba(24,32,42,.92),rgba(14,20,27,.95));
+    border-color:rgba(169,140,68,.5);
+    box-shadow:0 0 0 1px rgba(0,0,0,.5),0 12px 26px rgba(0,0,0,.45)
+  }
+  .chat .cbody{padding:0;font-size:10.5px;line-height:1.7}
+  .chat .line{
+    text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.5);
+    opacity:.72;transition:opacity .18s ease
+  }
+  .chat:hover .line{opacity:1;text-shadow:none}
+  .line{display:block}
+  .line .k{color:#7f9bb5}
+  .line b{color:#efe4c9;font-weight:600}
+  .line.win{color:#a8d8b0}
+  .line.loss{color:#e8a48c}
+  .line.sys{color:#8f9aa4}
+  .line.pvp{color:#c9b5e8}
+  .line .sub{
+    display:none;color:#8a8270;padding-left:12px;margin-bottom:2px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+  }
+  .chat:hover .line .sub{display:block}     /* el detalle aparece con el cromo */
+  .line a{color:#e2c887;text-decoration:none;border-bottom:1px dotted rgba(226,200,135,.55)}
+  .line .meta{color:#7b7466}
+
+  /* ===================== botonera centrada ===================== */
+  .bar{
+    position:absolute;left:50%;transform:translateX(-50%);bottom:22px;
+    display:flex;align-items:flex-end;gap:9px;padding:8px 10px;border-radius:6px;
+    background:linear-gradient(180deg,rgba(20,26,33,.9),rgba(10,14,18,.94));
+    border:1px solid rgba(169,140,68,.45);box-shadow:0 12px 30px rgba(0,0,0,.5)
+  }
+  .slot{
+    position:relative;width:46px;height:46px;border-radius:4px;padding-bottom:2px;
+    background:linear-gradient(180deg,#2a3239,#151b21);
+    border:1px solid #6a5a33;box-shadow:inset 0 0 12px rgba(0,0,0,.6);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    color:#e2cf9d
+  }
+  .slot .key{position:absolute;right:3px;top:1px;font-size:7.5px;color:#d8c58d;text-shadow:0 1px 2px #000}
+  .slot .gl{font-size:15px;line-height:1;color:#f0e0b4}
+  .slot small{font-size:6.5px;line-height:1.1;color:#c9b98d;letter-spacing:.08em;text-transform:uppercase;text-align:center}
+  .slot.hot{border-color:#e0b64a;box-shadow:0 0 0 1px rgba(224,182,74,.45),inset 0 0 12px rgba(0,0,0,.6)}
+  .slot.off{opacity:.36;filter:grayscale(.55)}
+  .slot.off .gl{color:#8e8570}
+  .slot.danger{border-color:#b8452f;background:linear-gradient(180deg,#3d211a,#1d100d)}
+  .slot.danger .gl{color:#f3c0b0}
+  .slot.little{
+    width:30px;height:30px;font-size:11px;border-color:rgba(255,255,255,.22);color:#a9a193;
+    background:rgba(18,22,28,.92)
+  }
+  .sep{width:1px;align-self:stretch;margin:2px;background:rgba(169,140,68,.3)}
+
+  .pros{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:2px;font-size:12px;color:var(--muted-foreground)}
+  .pros li::before{content:"— ";opacity:.6}
+  .pros b{color:var(--foreground);font-weight:600}
+  .hintline{font-size:11.5px;color:var(--muted-foreground);margin:6px 0 0 2px}
+</style>
+</head>
+<body>
+
+<h1>Registro y botonera</h1>
+<p class="lead">El registro es un log de sólo lectura —no hay caja de texto ni Enter que haga nada— y se queda translúcido hasta que pasas el ratón por encima. Sin barra de experiencia. La botonera va centrada: tres botones grandes y tres pequeños.</p>
+
+<div class="frame"><div class="scene" id="a">
+  <div class="chat">
+    <div class="cbody">
+      <span class="line sys"><span class="k">[zona]</span> entras en D2 · HERRAMIENTAS</span>
+      <span class="line win"><span class="k">[combate]</span> venciste a <b>Glub</b> · 2/3
+        <span class="sub">fallaste D3 · +12 exp · <a>ver combate</a></span></span>
+      <span class="line loss"><span class="k">[combate]</span> perdiste con <b>Hywirl</b>
+        <span class="sub">2 fallos · <a>ver combate</a></span></span>
+      <span class="line pvp"><span class="k">[pvp]</span> <b>ARGAMI</b> te reta · <a>aceptar</a></span>
+    </div>
+  </div>
+
+  <div class="bar">
+    <span class="slot hot"><span class="key">1</span><span class="gl">⚔</span><small>duelo<br>pvp</small></span>
+    <span class="slot danger"><span class="key">2</span><span class="gl">⤺</span><small>escapar</small></span>
+    <span class="sep"></span>
+    <span class="slot little">≡</span>
+    <span class="slot little">◱</span>
+    <span class="slot little" title="teclas y controles">?</span>
+  </div>
+</div></div>
+
+<h2>Fuera de combate · la misma botonera sin «escapar»</h2>
+<div class="frame slim"><div class="scene" id="b">
+  <div class="bar">
+    <span class="slot hot"><span class="key">1</span><span class="gl">⚔</span><small>duelo<br>pvp</small></span>
+    <span class="sep"></span>
+    <span class="slot little">≡</span>
+    <span class="slot little">◱</span>
+    <span class="slot little" title="teclas y controles">?</span>
+  </div>
+</div></div>
+
+<ul class="pros">
+  <li><b>Grandes</b> (2): <i>duelo pvp</i> y <i>escapar</i>, que sólo existe mientras dura la pelea. El repaso no tiene botón: se llega por el enlace <i>ver combate</i> de cada línea del registro.</li>
+  <li><b>Pequeños</b> (3): <i>≡</i> pliega el registro, <i>◱</i> el minimapa y el último, <i>?</i>, es el único que abre un modal —el de los keybindings— con lo que hoy ocupa la franja de abajo.</li>
+  <li>Cada botón se activa sólo cuando sirve: <i>duelo</i> con alguien cerca, <i>escapar</i> en combate, <i>≡</i> si hay líneas, <i>#</i> si ya tienes código.</li>
+</ul>
+
+<script>
+  function ajustar(){
+    document.querySelectorAll('.frame').forEach(f=>{
+      const sc=f.querySelector('.scene');
+      if(sc) sc.style.transform='scale('+(f.clientWidth/900)+')';
+    });
+  }
+  addEventListener('resize', ajustar); ajustar();
+</script>
+</body>
+</html>

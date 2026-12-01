@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;background:#1b2029;overflow:hidden;font:12px system-ui}#lbl{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;color:#e8eef7;padding:10px 0 16px;letter-spacing:.12em;font-size:13px}</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.169.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.169.0/examples/jsm/"}}</script>
+</head><body><div id="lbl"></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(2);
+R.shadowMap.enabled=true;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color('#1b2029');
+S.add(new THREE.HemisphereLight('#cfe0ff','#3a2f2a',1.5));
+const k=new THREE.DirectionalLight('#fff6e6',2.4);k.position.set(4,7,6);k.castShadow=true;k.shadow.mapSize.set(2048,2048);
+k.shadow.camera.left=-8;k.shadow.camera.right=8;k.shadow.camera.top=6;k.shadow.camera.bottom=-4;S.add(k);
+const f=new THREE.DirectionalLight('#9fc0ff',.8);f.position.set(-5,3,-4);S.add(f);
+const g=new THREE.Mesh(new THREE.CircleGeometry(9,64),new THREE.MeshStandardMaterial({color:'#2b3341',roughness:.95}));
+g.rotation.x=-Math.PI/2;g.receiveShadow=true;S.add(g);
+const C=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,.1,100);C.position.set(0,1.75,8.4);C.lookAt(0,1.02,0);
+const files=[['adv_knight.glb','CABALLERO'],['adv_barbarian.glb','BÁRBARO'],['adv_rogue_hooded.glb','PÍCARO ENCAPUCHADO'],['adv_mage_adv.glb','MAGO']];
+const L=new GLTFLoader();const lbl=document.getElementById('lbl');
+const mixers=[];
+const clock=new THREE.Clock();
+let i=0;
+for(const [file,name] of files){
+  const gltf=await L.loadAsync('models/'+file);
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root);
+  const h=box.max.y-box.min.y;
+  root.scale.setScalar(1.72/h);
+  const b2=new THREE.Box3().setFromObject(root);
+  root.position.set((i-1.5)*1.62, -b2.min.y, 0);
+  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;}});
+  S.add(root);
+  if(gltf.animations.length){
+    const m=new THREE.AnimationMixer(root);
+    const idle=gltf.animations.find(a=>/^Idle$/i.test(a.name))||gltf.animations.find(a=>/idle/i.test(a.name))||gltf.animations[0];
+    m.clipAction(idle).play();mixers.push(m);
+  }
+  lbl.insertAdjacentHTML('beforeend',`<span>${name}</span>`);
+  i++;
+}
+function loop(){const d=clock.getDelta();mixers.forEach(m=>m.update(d));R.render(S,C);requestAnimationFrame(loop);}
+loop();
+window.__ready=true;
+</script></body></html>

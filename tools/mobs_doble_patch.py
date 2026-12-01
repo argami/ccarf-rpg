@@ -1,0 +1,93 @@
+"""El doble de criaturas por territorio, tres tallas (1, 2 y 3 preguntas) y
+las posadas mucho más lejos del castillo."""
+
+VIEJO_PLAN = """function planZona(z){
+  const t = TERRITORIOS[z.id] || [];
+  return t.map(q => ({ zone:z, id:q[0], boss:!!q[2], x:q[3], z:q[4],
+                       h: q[2] ? 4.6 : 2.1 + (z.id % 3) * 0.45, poly:q[5] }));
+}"""
+
+NUEVO_PLAN = """// tres tallas: pequeña (1 pregunta), mediana (2) y grande/jefe (3)
+const TALLAS = [2.0, 2.9, 3.8];
+const POR_ZONA = 10;          // las mismas criaturas en todas las zonas, sin contar jefes
+
+function puntosDentro(poly, n){
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for(const p of poly){ x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]);
+                        z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  const cand = [];
+  for(let i = 1; i <= 7; i++) for(let j = 1; j <= 7; j++){
+    const x = x0 + (x1 - x0) * i / 8, z = z0 + (z1 - z0) * j / 8;
+    if(enPoligono(x, z, poly)) cand.push([x, z]);
+  }
+  if(!cand.length) cand.push([(x0 + x1) / 2, (z0 + z1) / 2]);
+  const out = [];
+  for(let k = 0; k < n; k++) out.push(cand[Math.floor(k * cand.length / n) % cand.length]);
+  return out;
+}
+
+function planZona(z){
+  const t = TERRITORIOS[z.id] || [];
+  const plan = [];
+  t.filter(q => !!q[2]).forEach(q => {
+    plan.push({ zone:z, id:q[0], boss:true, x:q[3], z:q[4], h:4.6, poly:q[5] });
+  });
+  const presas = t.filter(q => !q[2]);
+  if(!presas.length) return plan;
+  const reparto = presas.map(q => puntosDentro(q[5] || [[q[3], q[4]]], 4));
+  for(let i = 0; i < POR_ZONA; i++){
+    const k = i % presas.length;
+    const q = presas[k];
+    const puntos = reparto[k];
+    const p = puntos[Math.floor(i / presas.length) % puntos.length];
+    plan.push({ zone:z, id:q[0], boss:false, x:p[0], z:p[1],
+                h:TALLAS[plan.length % TALLAS.length], poly:q[5] });
+  }
+  return plan;
+}"""
+
+
+def apply(out):
+    # 1) el doble de criaturas y tres tallas
+    if VIEJO_PLAN in out:
+        out = out.replace(VIEJO_PLAN, NUEVO_PLAN, 1)
+
+    # 2) cuántas preguntas pide cada criatura según su tamaño
+    out = out.replace("  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n",
+                      "  mob.qs = d.h >= 4 ? 3 : d.h >= 2.4 ? 2 : 1;   // preguntas según la talla\n"
+                      "  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n", 1)
+
+    # 3) el duelo pregunta las que toquen y se gana con la mitad más uno
+    out = out.replace("""  const preguntas = [];
+  for(let i=0;i<3;i++){""",
+"""  const preguntas = [];
+  const nPreg = kind === 'pvp' ? 3 : Math.max(1, Math.min(3, (foe && foe.qs) || 3));
+  for(let i = 0; i < nPreg; i++){""", 1)
+    out = out.replace("""  D = { kind, foe, dom, preguntas, i:0, aciertos:0, fallos:0, foeAciertos:0,""",
+"""  D = { kind, foe, dom, preguntas, nPreg, necesarias: kind === 'pvp' ? 2 : Math.ceil(nPreg / 2),
+        i:0, aciertos:0, fallos:0, foeAciertos:0,""", 1)
+    out = out.replace("$('dKind').textContent = kind==='pvp' ? 'duelo espejo' : 'criatura · 3 preguntas';",
+                      "$('dKind').textContent = kind==='pvp' ? 'duelo espejo' :\n    'criatura · ' + nPreg + (nPreg === 1 ? ' pregunta' : ' preguntas');", 1)
+    out = out.replace("const foePct = D.kind==='pvp' ? 100 : Math.min(100, D.aciertos / 2 * 100);",
+                      "const foePct = D.kind==='pvp' ? 100 : Math.min(100, D.aciertos / D.necesarias * 100);", 1)
+    out = out.replace("if(D.i >= 3 || D.aciertos >= 2) terminar(D.aciertos >= 2 ? 'gana' : 'pierde');",
+                      "if(D.i >= D.nPreg || D.aciertos >= D.necesarias) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');", 1)
+
+    # 4) las posadas, mucho más atrás
+    for a, b in (
+        ("{id:'P1', zone:1, nombre:'Posada de la Pradera', x:0,   z:182}",
+         "{id:'P1', zone:1, nombre:'Posada de la Pradera', x:0,   z:420}"),
+        ("{id:'P2', zone:2, nombre:'Posada del Desierto',  x:170, z:56}",
+         "{id:'P2', zone:2, nombre:'Posada del Desierto',  x:400, z:130}"),
+        ("{id:'P3', zone:3, nombre:'Posada de la Nieve',   x:-170, z:56}",
+         "{id:'P3', zone:3, nombre:'Posada de la Nieve',   x:-400, z:130}"),
+        ("{id:'P4', zone:4, nombre:'Posada del Bosque',    x:106, z:-146}",
+         "{id:'P4', zone:4, nombre:'Posada del Bosque',    x:248, z:-341}"),
+        ("{id:'P5', zone:5, nombre:'Posada de la Sabana',  x:-176, z:-222}",
+         "{id:'P5', zone:5, nombre:'Posada de la Sabana',  x:-248, z:-341}"),
+        ("const INN_SPOTS = [[0,182],[170,56],[-170,56],[106,-146],[-176,-222],[0,120]];",
+         "const INN_SPOTS = [[0,420],[400,130],[-400,130],[248,-341],[-248,-341],[0,190]];"),
+    ):
+        out = out.replace(a, b, 1)
+
+    return out

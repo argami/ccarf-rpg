@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Saca los modelos del HTML y los carga por zonas bajo demanda.
+
+- Escribe cada GLB como fichero en demo/models/.
+- MON_SRC pasa a ser rutas, no data URIs.
+- La arena carga la fauna de una zona cuando te acercas y la retira al alejarte,
+  así el HTML baja de ~12 MB a unos cientos de KB.
+"""
+import base64
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODELS = os.path.join(ROOT, "demo/models")
+
+NEW_LOADER = r"""
+const MON_PEND = {};
+const ZONE_MOBS = {};
+const RADIO_CARGA = 330, RADIO_DESCARGA = 460;
+
+async function cargarModelo(id){
+  if(MON_GLTF[id]) return MON_GLTF[id];
+  if(!MON_PEND[id]){
+    MON_PEND[id] = new GLTFLoader().loadAsync(MON_SRC[id]).then(g=>{
+      // el pack trae los colores en lineal muy oscuro: se aclaran una vez
+      g.scene.traverse(o=>{
+        if(o.isMesh && o.material && o.material.color){
+          o.material.color.convertLinearToSRGB();
+          if(o.material.emissive) o.material.emissive.convertLinearToSRGB();
+          o.material.needsUpdate = true;
+        }
+      });
+      MON_GLTF[id] = g;
+      return g;
+    }).catch(e=>{ console.warn('criatura', id, 'no carga', e); return null; });
+  }
+  return MON_PEND[id];
+}
+
+function planZona(z){
+  const defs = [];
+  z.species.forEach((id,i)=>{
+    const boss = id === z.boss;
+    const a = i*2.1 + z.id*0.7 + 0.4;
+    const rr = z.r*(boss ? .18 : (.34 + (i%3)*.2));
+    defs.push({zone:z, id, boss,
+      x: z.cx + Math.cos(a)*rr,
+      z: z.cz + Math.sin(a)*rr,
+      h: boss ? 4.6 : 2.1 + (i%3)*0.45});
+  });
+  return defs;
+}
+
+function crearMob(d){
+  const src = MON_GLTF[d.id];
+  if(!src) return;
+  const root = skeletonClone(src.scene);
+  root.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(root);
+  const talla0 = bb.max.y - bb.min.y;
+  root.scale.setScalar((isFinite(talla0) && talla0 > .01) ? d.h / talla0 : 1);
+  root.position.set(d.x, h(d.x,d.z), d.z);
+  root.traverse(o=>{
+    if(o.isMesh){
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      if(o.material){ o.material.side = THREE.FrontSide; o.material.metalness = 0; }
+    }
+  });
+  scene.add(root);
+
+  const mixer = new THREE.AnimationMixer(root);
+  const acts = {
+    Idle: mixer.clipAction(clipBy(src.animations,'Idle') || src.animations[0]),
+    Walk: mixer.clipAction(clipBy(src.animations,'Walk') || src.animations[0]),
+    Attack: mixer.clipAction(clipBy(src.animations,'Bite_Front') || src.animations[0]),
+    Death: mixer.clipAction(clipBy(src.animations,'Death') || src.animations[0]),
+    Hit: mixer.clipAction(clipBy(src.animations,'HitRecieve') || src.animations[0]),
+  };
+  acts.Idle.play();
+
+  let ring = null, el = null;
+  if(d.boss){
+    ring = new THREE.Mesh(ringGeo, new THREE.MeshStandardMaterial({
+      color: RINGCOL[d.zone.id], emissive: RINGCOL[d.zone.id], emissiveIntensity: .6, roughness: .5 }));
+    ring.scale.setScalar(1.6); ring.rotation.x = Math.PI/2;
+    ring.position.set(d.x, h(d.x,d.z)+.07, d.z);
+    scene.add(ring);
+    el = document.createElement('div');
+    el.className = 'tag'; el.textContent = MON_NAME[d.id].toUpperCase();
+    el.style.color = '#ffd7b0';
+    document.body.appendChild(el);
+  }
+
+  const mob = {
+    g:root, ring, mixer, acts, el, boss:!!d.boss, zone:d.zone,
+    name: MON_NAME[d.id], dom:d.zone.id, beaten:false,
+    talla:d.h, pos:new THREE.Vector3(d.x,0,d.z), home:{x:d.x,z:d.z},
+    wanderT: 1 + Math.random()*3, target:null,
+    curAct:'Idle', aggro:false, cool:0, dead:false,
+    die(){
+      if(this.dead) return;
+      this.dead = true; this.aggro = false;
+      const a = this.acts.Death;
+      if(this.acts.Idle) this.acts.Idle.stop();
+      if(this.acts.Walk) this.acts.Walk.stop();
+      if(a){ a.reset(); a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished = true; a.play(); }
+      const self = this;
+      setTimeout(()=>{
+        self.g.visible = false;
+        if(self.ring) self.ring.visible = false;
+        if(self.el) self.el.style.display = 'none';
+      }, 1400);
+      setTimeout(()=>{
+        self.dead = false; self.g.visible = true;
+        if(self.ring) self.ring.visible = true;
+        if(self.el) self.el.style.display = 'block';
+        if(self.acts.Idle) self.acts.Idle.reset().play();
+        self.curAct = 'Idle'; self.cool = 8;
+      }, 180000);
+    }
+  };
+  (ZONE_MOBS[d.zone.id] = ZONE_MOBS[d.zone.id] || []).push(mob);
+  mobs.push(mob);
+}
+
+async function cargarZona(z){
+  if(z.estado === 'cargando' || z.estado === 'lista') return;
+  z.estado = 'cargando';
+  await Promise.all(z.species.map(cargarModelo));
+  if(z.estado !== 'cargando') return;
+  planZona(z).forEach(crearMob);
+  z.estado = 'lista';
+}
+
+function descargarZona(z){
+  (ZONE_MOBS[z.id] || []).forEach(m=>{
+    scene.remove(m.g);
+    if(m.ring){ scene.remove(m.ring); m.ring.material.dispose(); }
+    if(m.el) m.el.remove();
+    const i = mobs.indexOf(m);
+    if(i >= 0) mobs.splice(i,1);
+    if(near && near.m === m) near = null;
+  });
+  ZONE_MOBS[z.id] = [];
+  z.estado = 'fuera';
+}
+
+// carga la fauna de la zona en la que estás y retira la de las demás
+function gestionarZonas(){
+  ZONES.forEach(z=>{
+    const d = Math.hypot(z.cx - me.pos.x, z.cz - me.pos.z);
+    if(d < RADIO_CARGA && (!z.estado || z.estado === 'fuera')) cargarZona(z);
+    else if(d > RADIO_DESCARGA && z.estado === 'lista' && !G.inDuel) descargarZona(z);
+  });
+}
+"""
+
+
+def apply(html: str) -> str:
+    os.makedirs(MODELS, exist_ok=True)
+    out = html
+
+    # 1) modelo del jugador a fichero
+    m = re.search(r'const DATA = "data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)";', out)
+    if m:
+        raw = base64.b64decode(m.group(1))
+        open(os.path.join(MODELS, "player.glb"), "wb").write(raw)
+        out = out[:m.start()] + "const DATA = 'models/player.glb';" + out[m.end():]
+
+    # 2) monstruos a fichero
+    def repl(mo):
+        mid, b64 = mo.group(1), mo.group(2)
+        open(os.path.join(MODELS, f"{mid}.glb"), "wb").write(base64.b64decode(b64))
+        return "'%s':'models/%s.glb'" % (mid, mid)
+
+    out, n = re.subn(r"'([A-Za-z0-9]{8,12})':'data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)'", repl, out)
+    print(f"  modelos a fichero: {n + 1}")
+
+    # 3) plan por zona + carga bajo demanda
+    i = out.index("function planMonstruos(){")
+    j = out.index("async function cargarMonstruos(){")
+    k = out.index("// ================= posadas =================")
+    out = out[:i] + out[j:j] + out[k:]        # quita planMonstruos y cargarMonstruos
+    out = out[:i] + NEW_LOADER + "\n" + out[i:]
+
+    # 4) el bucle consulta las zonas
+    out = out.replace("""function frame(){
+  const dt = Math.min(clock.getDelta(), .05);""",
+                      """function frame(){
+  const dt = Math.min(clock.getDelta(), .05);
+  if(!SHOT) gestionarZonas();""", 1)
+
+    # 5) ya no se llama al cargador global
+    out = out.replace("frame();\ncargarMonstruos();", "frame();\ngestionarZonas();", 1)
+
+    return out

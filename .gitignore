@@ -1,0 +1,15 @@
+# la web publicada se genera aparte: su propio repo, en la carpeta site/
+site/
+
+# material original de modelos que no hace falta para construir
+assets/quaternius/bestiary/
+assets/quaternius/bestiary.zip
+assets/quaternius/kk/
+assets/quaternius/opt/
+assets/mixamo/
+
+# ruido local
+.probe-id
+__pycache__/
+*.pyc
+.DS_Store
