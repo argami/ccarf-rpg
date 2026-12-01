@@ -7,7 +7,7 @@ el propuesto:
   · ciudades protegidas alrededor de cada posada (sin criaturas),
   · reglas de fin de pelea (muerte + reaparición, o huida dentro del territorio).
 
-    mise exec python@3.14.6 -- python tools/make_mapa.py
+    mise exec python@3.14.6 -- python tools/make_map.py
 """
 import json
 import math

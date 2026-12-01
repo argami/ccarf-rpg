@@ -44,7 +44,7 @@ function cancelarCombates(){
 
 def _sub(out, old, new, label):
     if out.count(old) != 1:
-        raise SystemExit('muerte_patch: %s -> %d coincidencias' % (label, out.count(old)))
+        raise SystemExit('death_patch: %s -> %d coincidencias' % (label, out.count(old)))
     return out.replace(old, new)
 
 

@@ -165,16 +165,16 @@ def apply(out: str) -> str:
     js = JS_TMPL.replace('__DICC__', json.dumps(dicc, ensure_ascii=False))
 
     if out.count('</style>') != 1:
-        raise SystemExit('idioma_patch: </style> x%d' % out.count('</style>'))
+        raise SystemExit('language_patch: </style> x%d' % out.count('</style>'))
     out = out.replace('</style>', CSS + '</style>')
 
     if out.count('<div id="toast">') != 1:
-        raise SystemExit('idioma_patch: #toast x%d' % out.count('<div id="toast">'))
+        raise SystemExit('language_patch: #toast x%d' % out.count('<div id="toast">'))
     out = out.replace('<div id="toast">', HTML + '<div id="toast">')
 
     ancla = 'const QS = new URLSearchParams(location.search);'
     if out.count(ancla) != 1:
-        raise SystemExit('idioma_patch: ancla JS x%d' % out.count(ancla))
+        raise SystemExit('language_patch: ancla JS x%d' % out.count(ancla))
     out = out.replace(ancla, js + '\n' + ancla)
     return out
 

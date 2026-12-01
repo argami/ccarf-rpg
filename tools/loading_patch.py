@@ -61,30 +61,30 @@ def apply(out: str) -> str:
                            (OLD_GATE, NEW_GATE, 'gate oculto')):
         n = out.count(old)
         if n != 1:
-            sys.exit('carga_patch: %s -> %d coincidencias' % (name, n))
+            sys.exit('loading_patch: %s -> %d coincidencias' % (name, n))
         out = out.replace(old, new, 1)
 
     # el portal retira la pantalla de carga al aparecer
     old = "function abrirGate(){\n  document.getElementById('gate').classList.remove('off');"
     new = "function abrirGate(){\n  ocultarCarga();\n  document.getElementById('gate').classList.remove('off');"
-    assert out.count(old) == 1, 'carga_patch: abrirGate no encontrado'
+    assert out.count(old) == 1, 'loading_patch: abrirGate no encontrado'
     out = out.replace(old, new, 1)
 
     # y entrar al reino tambien (partida recuperada desde el localStorage)
     old = "  if (alEntrar && alEntrar.silencioso) toast2('vuelves al reino, ' + me.nombre);"
     new = ("  ocultarCarga();\n"
            "  if (alEntrar && alEntrar.silencioso) toast2('vuelves al reino, ' + me.nombre);")
-    assert out.count(old) == 1, 'carga_patch: entrarAlReino no encontrado'
+    assert out.count(old) == 1, 'loading_patch: entrarAlReino no encontrado'
     out = out.replace(old, new, 1)
 
     # y se apaga el perro en los dos desenlaces
     old = "        aplicarPartida(r.payload || {});\n        return;"
     new = "        aplicarPartida(r.payload || {});\n        clearTimeout(perro);\n        return;"
-    assert out.count(old) == 1, 'carga_patch: aplicarPartida+return no encontrado'
+    assert out.count(old) == 1, 'loading_patch: aplicarPartida+return no encontrado'
     out = out.replace(old, new, 1)
     old = "  abrirGate();\n}"
     new = "  clearTimeout(perro);\n  abrirGate();\n}"
-    assert out.count(old) == 1, 'carga_patch: cierre de iniciarSesion no encontrado'
+    assert out.count(old) == 1, 'loading_patch: cierre de iniciarSesion no encontrado'
     out = out.replace(old, new, 1)
 
     # mensaje mientras se busca la partida guardada
@@ -95,7 +95,7 @@ def apply(out: str) -> str:
            "  // carga no puede quedarse girando para siempre\n"
            "  const perro = setTimeout(()=>{ if(!jugando) abrirGate(); }, 8000);\n"
            "  if(s && s.code){")
-    assert out.count(old) == 1, 'carga_patch: iniciarSesion no encontrado'
+    assert out.count(old) == 1, 'loading_patch: iniciarSesion no encontrado'
     out = out.replace(old, new, 1)
     return out
 
