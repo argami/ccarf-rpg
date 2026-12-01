@@ -137,7 +137,7 @@ def apply(out):
                       "#dFlee b{ color:#f6ecd0; font-weight:600 }")
 
     if "dFlee" not in out:
-        assert HTML_OLD in out, "marcado del duelo no encontrado"
+        assert HTML_OLD in out, "duel highlight not found"
         out = out.replace(HTML_OLD, HTML_NEW.replace("$exp", str(COSTE_ESCAPE)))
         out = out.replace("</style>", CSS, 1)
 

@@ -44,7 +44,7 @@ def apply(out):
       if(corredorPuente(c.x, c.z, 0.8)) continue;
       if(dx*dx + dz*dz < rr*rr) return true;""")
     # the stream water follows its own height; only what you walk on changes
-    assert "suelo(me.pos.x, me.pos.z)" in out, "no se pudo enganchar el suelo del puente"
+    assert "suelo(me.pos.x, me.pos.z)" in out, "could not hook the bridge ground"
     try:
         out = out.replace("window.__dbg.mundo = {", "window.__dbg.mundo = { suelo, get puente(){ return { ...PUENTE }; },", 1)
     except Exception:

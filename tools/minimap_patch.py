@@ -701,17 +701,17 @@ FRAME_NUEVO = """  // minimapa de relieve
 
 
 def apply(out):
-    assert CSS_VIEJO in out, "ancla CSS del minimapa"
+    assert CSS_VIEJO in out, "minimap CSS anchor"
     out = out.replace(CSS_VIEJO, CSS_NUEVO, 1)
 
     i = out.find(JS_VIEJO_INI)
     assert i > 0, "ancla bloque minimapa"
     j = out.find(JS_VIEJO_FIN, i)
-    assert j > 0, "fin del bloque minimapa"
+    assert j > 0, "end of the minimap block"
     j += len(JS_VIEJO_FIN)
     out = out[:i] + JS_NUEVO.strip() + out[j:]
 
-    assert FRAME_VIEJO in out, "ancla bucle del minimapa"
+    assert FRAME_VIEJO in out, "minimap loop anchor"
     out = out.replace(FRAME_VIEJO, FRAME_NUEVO, 1)
     return out
 

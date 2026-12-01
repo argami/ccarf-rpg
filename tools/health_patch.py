@@ -23,10 +23,10 @@ try { window.__dbg.vida = { get hp(){ return G.hp; }, get hpMax(){ return G.hpMa
 
 def apply(out):
     ancla = "  pvpTick(dt);"
-    assert ancla in out, "ancla tick del jugador"
+    assert ancla in out, "player tick anchor"
     out = out.replace(ancla, ancla + "\n  regenVida(dt);   // la vida vuelve sola, más rápido en las posadas", 1)
     marca = "// ---------------- bucle"
-    assert marca in out, "ancla del bucle"
+    assert marca in out, "loop anchor"
     return out.replace(marca, BLOQUE.strip() + "\n\n" + marca, 1)
 
 

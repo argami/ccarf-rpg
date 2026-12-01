@@ -103,7 +103,7 @@ def apply(out):
     i = out.find("function zoneAt(x, zz){")
     j = out.find("\n}", i) + 2
     out = out[:i] + ZONEAT + out[j:]
-    assert COLOR_VIEJO in out, "ancla del color del terreno"
+    assert COLOR_VIEJO in out, "terrain colour anchor"
     out = out.replace(COLOR_VIEJO, COLOR_NUEVO, 1)
     return out
 

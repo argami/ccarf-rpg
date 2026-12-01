@@ -230,7 +230,7 @@ def apply(out):
 
     # 8) the support block
     ancla = "// ---------------- vida: se recupera con el tiempo"
-    assert ancla in out, "ancla del bloque de vida"
+    assert ancla in out, "health block anchor"
     out = out.replace(ancla, BLOQUE.strip() + "\n\n" + ancla, 1)
     return out
 
