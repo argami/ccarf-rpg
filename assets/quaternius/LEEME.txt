@@ -1,0 +1,12 @@
+Aquí van los packs de Quaternius que descargues a mano.
+
+1. Bestiary - Dungeon Monsters Kit
+   https://quaternius.itch.io/bestiary-dungeon-monsters-kit  (0 $)
+   Descarga la versión GLTF (.zip) y suéltala en esta carpeta sin descomprimir.
+
+2. Ultimate Monsters (opcional, 50 criaturas animadas)
+   https://quaternius.com/packs/ultimatemonsters.html  -> "Just give me the Download"
+
+Licencia QAL: gratis para proyectos personales, educativos y comerciales, sin
+obligación de citar. Lo único prohibido es revender o redistribuir los modelos
+como si fueran un pack de assets. Un juego que los incorpora está permitido.

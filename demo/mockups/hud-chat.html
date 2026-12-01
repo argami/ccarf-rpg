@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:0;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--foreground);background:transparent;
+    font-size:13px;line-height:1.5;
+  }
+  h1{font-size:14px;letter-spacing:.2em;text-transform:uppercase;margin:0 0 6px;font-weight:600}
+  .lead{margin:0 0 20px;color:var(--muted-foreground);font-size:12px;max-width:74ch}
+
+  .card{margin:0 0 22px}
+  .hdr{display:flex;align-items:baseline;gap:9px;margin:0 0 8px;flex-wrap:wrap}
+  .tag{
+    display:inline-grid;place-items:center;width:21px;height:21px;border-radius:6px;
+    background:var(--accent);color:var(--card);font-weight:700;font-size:11.5px;flex:0 0 auto
+  }
+  .hdr b{font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+  .hdr em{font-style:normal;color:var(--muted-foreground);font-size:11.5px}
+
+  /* la escena se dibuja a 900x230 y se escala al ancho disponible */
+  .frame{
+    position:relative;width:100%;aspect-ratio:900/230;overflow:hidden;
+    border-radius:11px;border:1px solid var(--border);background:#0e141b
+  }
+  .scene{
+    position:absolute;left:0;top:0;width:900px;height:230px;transform-origin:0 0;
+    color:#f2e8cf;font-size:12px;overflow:hidden;
+    background:
+      radial-gradient(60% 90% at 50% 130%,rgba(86,102,64,.5),transparent 66%),
+      radial-gradient(80% 80% at 12% -10%,rgba(38,58,74,.8),transparent 70%),
+      linear-gradient(180deg,#0f1a24 0%,#16212b 42%,#1b241f 68%,#26301f 100%);
+  }
+  .scene::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(5% 22% at 66% 74%,rgba(8,11,9,.85),transparent 72%),
+      radial-gradient(4% 18% at 74% 88%,rgba(8,11,9,.8),transparent 72%),
+      radial-gradient(8% 5% at 58% 96%,transparent 55%,rgba(226,185,94,.2) 62%,transparent 72%);
+  }
+  .scene::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(105% 80% at 50% 50%,transparent 58%,rgba(0,0,0,.5) 100%)
+  }
+
+  /* ---------- chat / registro ---------- */
+  .chat{
+    position:absolute;left:14px;bottom:14px;width:380px;
+    background:linear-gradient(180deg,rgba(10,13,17,.93),rgba(8,10,13,.97));
+    border:1px solid rgba(200,162,74,.34);border-radius:8px;overflow:hidden;
+    box-shadow:0 10px 26px rgba(0,0,0,.45)
+  }
+  .chead{
+    display:flex;align-items:center;gap:8px;padding:5px 9px;
+    background:rgba(200,162,74,.1);border-bottom:1px solid rgba(200,162,74,.2);
+    font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;color:#cbb887
+  }
+  .chead i{margin-left:auto;font-style:normal;color:#7d7361;letter-spacing:.12em}
+  .cbody{padding:5px 9px 7px;font-size:10px;line-height:1.6}
+  .line{display:block;color:#c9c0ac}
+  .line .k{color:#7d90a3}
+  .line b{color:#e9dfc7;font-weight:600}
+  .line.win{color:#9fd0a7}
+  .line.loss{color:#e79a83}
+  .line.sys{color:#8b97a2}
+  .line.pvp{color:#c8b3e6}
+  .line a{color:#e2b95e;text-decoration:none;border-bottom:1px dotted rgba(226,185,94,.55);cursor:pointer}
+  .line .meta{color:#7d7361}
+
+  /* ---------- A: barra de acción ---------- */
+  .vA .chat{bottom:86px;width:340px}
+  .actionbar{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:11px;
+    background:linear-gradient(180deg,rgba(22,18,13,.95),rgba(10,9,7,.97));
+    border:1px solid rgba(200,162,74,.45);box-shadow:0 12px 30px rgba(0,0,0,.5)
+  }
+  .slot{
+    position:relative;display:flex;align-items:center;justify-content:center;gap:7px;
+    height:38px;padding:0 11px;border-radius:8px;cursor:pointer;
+    background:radial-gradient(circle at 50% 18%,rgba(200,162,74,.2),rgba(20,16,12,.92));
+    border:1px solid rgba(212,172,86,.5);color:#f2e3b6;
+    font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap
+  }
+  .slot .ico{font-size:14px;line-height:1}
+  .slot .key{position:absolute;right:4px;top:1px;font-size:7px;color:#8d8371;letter-spacing:0}
+  .slot.flee{
+    border-color:rgba(229,52,42,.6);color:#f3bfb2;
+    background:radial-gradient(circle at 50% 18%,rgba(180,52,42,.3),rgba(24,12,10,.95))
+  }
+  .slot.ghost{
+    height:26px;padding:0 7px;min-width:26px;font-size:11px;
+    border-color:rgba(255,255,255,.18);color:#a9a193;background:rgba(20,18,15,.86)
+  }
+
+  /* ---------- B: órbita ---------- */
+  .orb{
+    position:absolute;right:18px;bottom:16px;width:50px;height:50px;border-radius:50%;
+    display:grid;place-items:center;font-size:19px;cursor:pointer;
+    background:radial-gradient(circle at 38% 30%,#3a3024,#15110c 74%);
+    border:1px solid rgba(212,172,86,.6);
+    box-shadow:0 0 0 3px rgba(200,162,74,.12),0 10px 22px rgba(0,0,0,.5)
+  }
+  .badge{
+    position:absolute;right:-5px;top:-5px;min-width:15px;height:15px;padding:0 4px;
+    display:grid;place-items:center;border-radius:8px;background:#c8422c;color:#fff;
+    font-size:8px;line-height:1
+  }
+  .fan{position:absolute;right:26px;bottom:76px;display:flex;flex-direction:column;gap:8px;align-items:center}
+  .fan .slot{height:28px;padding:0 8px;font-size:11px;min-width:28px}
+  .fan .lbl{font-size:7.5px;letter-spacing:.14em;text-transform:uppercase;color:#9a907c}
+  .vB .chat{width:300px}
+
+  /* ---------- C: teclas + registro ancho ---------- */
+  .keys{position:absolute;right:18px;bottom:16px;display:flex;align-items:flex-end;gap:7px}
+  .keys .slot{height:36px;font-size:13px}
+  .keys .slot.wide{font-size:9px;letter-spacing:.14em}
+  .vC .chat{left:14px;right:110px;bottom:14px;width:auto}
+  .vC .chead{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);color:#a9b3bb}
+  .vC .cbody{column-count:2;column-gap:16px;font-size:9.5px}
+  .vC .line{break-inside:avoid}
+  .modal{
+    position:absolute;left:50%;top:16px;transform:translateX(-50%);
+    width:230px;border-radius:9px;padding:9px 12px 10px;
+    background:linear-gradient(180deg,#161c27,#0d1117);
+    border:1px solid rgba(200,162,74,.5);box-shadow:0 18px 40px rgba(0,0,0,.6)
+  }
+  .modal h3{margin:0 0 6px;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:#e2b95e}
+  .modal dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:9px}
+  .modal dt{color:#c79a1f;white-space:nowrap}
+  .modal dd{margin:0;color:#cfc4ab}
+
+  .pros{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:2px;font-size:12px;color:var(--muted-foreground)}
+  .pros li::before{content:"— ";opacity:.6}
+  .pros b{color:var(--foreground);font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>Barra de acciones + chat</h1>
+<p class="lead">Un solo botón para retar a otros jugadores, el botón de escapar mientras dura el combate, la ayuda detrás de un botón pequeño, y un registro donde caen los resultados con enlace al repaso. Se ven solo las esquinas de abajo: es lo que cambia.</p>
+
+<!-- ============================ A ============================ -->
+<section class="card">
+  <div class="hdr"><span class="tag">A</span><b>Barra de acción clásica</b><em>ranuras centradas, como WoW</em></div>
+  <div class="frame"><div class="scene vA">
+    <div class="chat">
+      <div class="chead">registro <i>7 líneas</i></div>
+      <div class="cbody">
+        <span class="line pvp"><span class="k">[pvp]</span> <b>ARGAMI</b> te reta · <a>aceptar</a></span>
+        <span class="line win"><span class="k">[combate]</span> venciste a <b>Glub Evolved</b> · 2/3 · <a>ver repaso</a> <span class="meta">+12 exp</span></span>
+        <span class="line loss"><span class="k">[combate]</span> perdiste con <b>Hywirl</b> · 1/3 · <a>ver repaso</a> <span class="meta">−10 pv</span></span>
+      </div>
+    </div>
+    <div class="actionbar">
+      <div class="slot"><span class="ico">⚔</span>duelo pvp<span class="key">1</span></div>
+      <div class="slot flee"><span class="ico">⤺</span>escapar<span class="key">2</span></div>
+      <div class="slot ghost">?</div>
+      <div class="slot ghost">≡</div>
+    </div>
+  </div></div>
+  <ul class="pros">
+    <li><b>A favor:</b> siempre en el mismo sitio, y «escapar» aparece justo donde estaba el duelo. Todo a un clic.</li>
+    <li><b>En contra:</b> ocupa el centro del pie, que es donde se mira al caminar; cuatro ranuras para tres acciones.</li>
+  </ul>
+</section>
+
+<!-- ============================ B ============================ -->
+<section class="card">
+  <div class="hdr"><span class="tag">B</span><b>Un botón y su abanico</b><em>esquina inferior derecha, el escenario libre</em></div>
+  <div class="frame"><div class="scene vB">
+    <div class="chat">
+      <div class="chead">registro <i>⌃</i></div>
+      <div class="cbody">
+        <span class="line win"><span class="k">[combate]</span> venciste a <b>Frog</b> · 3/3 · <a>repaso</a></span>
+        <span class="line loss"><span class="k">[combate]</span> <b>Armabee</b> te ganó · <a>repaso</a></span>
+        <span class="line sys"><span class="k">[zona]</span> entras en D2 · HERRAMIENTAS</span>
+      </div>
+    </div>
+    <div class="fan">
+      <div class="fan-row"><span class="slot">?</span></div>
+      <div class="fan-row"><span class="slot">≡</span></div>
+    </div>
+    <div class="orb">⚔<span class="badge">2</span></div>
+  </div></div>
+  <ul class="pros">
+    <li><b>A favor:</b> no tapa el escenario; el abanico solo existe mientras lo abres y el registro se queda quieto arriba.</li>
+    <li><b>En contra:</b> dos clics para lo secundario, el escapar cambia de sitio al empezar el combate y la esquina ya la ocupa el minimapa.</li>
+  </ul>
+</section>
+
+<!-- ============================ C ============================ -->
+<section class="card">
+  <div class="hdr"><span class="tag">C</span><b>Teclas discretas y registro a lo ancho</b><em>sin barra; consola de dos columnas con filtros</em></div>
+  <div class="frame"><div class="scene vC">
+    <div class="modal">
+      <h3>Controles</h3>
+      <dl>
+        <dt>↑ ↓ ← →</dt><dd>mover</dd>
+        <dt>ratón</dt><dd>cámara</dd>
+        <dt>rueda</dt><dd>zoom</dd>
+        <dt>Shift</dt><dd>correr</dd>
+        <dt>E</dt><dd>hablar · posada</dd>
+        <dt>Esc</dt><dd>soltar selección</dd>
+      </dl>
+    </div>
+    <div class="chat">
+      <div class="chead">registro · 12 <i>todo &nbsp;|&nbsp; combates &nbsp;|&nbsp; fallos</i></div>
+      <div class="cbody">
+        <span class="line win"><span class="k">[combate]</span> venciste a <b>Glub</b> 2/3 · <a>repaso</a></span>
+        <span class="line loss"><span class="k">[combate]</span> perdiste con <b>Hywirl</b> 1/3 · <a>repaso</a></span>
+        <span class="line sys"><span class="k">[zona]</span> entras en D2 · HERRAMIENTAS</span>
+        <span class="line pvp"><span class="k">[pvp]</span> <b>ARGAMI</b> te reta · <a>aceptar</a></span>
+      </div>
+    </div>
+    <div class="keys">
+      <div class="slot">?</div>
+      <div class="slot wide"><span class="ico">⚔</span>pvp</div>
+    </div>
+  </div></div>
+  <ul class="pros">
+    <li><b>A favor:</b> el registro va a lo ancho y con filtros (todo / combates / fallos): es el que mejor sirve para estudiar los fallos.</li>
+    <li><b>En contra:</b> el registro fijo come tres líneas de pantalla y compite con cualquier barra de estado que pongamos abajo.</li>
+  </ul>
+</section>
+
+<script>
+  // se dibuja a 900 px de ancho y se escala al del marco
+  function ajustar(){
+    document.querySelectorAll('.frame').forEach(f=>{
+      const s = f.clientWidth / 900;
+      const sc = f.querySelector('.scene');
+      if(sc) sc.style.transform = 'scale(' + s + ')';
+    });
+  }
+  addEventListener('resize', ajustar);
+  ajustar();
+</script>
+</body>
+</html>
