@@ -4,8 +4,12 @@ Juego 3D en el navegador (Three.js) para estudiar el **CCAR-F**: cinco dominios,
 que guardan las preguntas del mazo y duelos entre jugadores. Se juega en
 <https://argami.github.io/ccarf-rpg/>.
 
-Este repositorio es el **código fuente**. La web publicada vive en la rama `main`
-(GitHub Pages); aquí está en la rama `source`.
+Dos ramas, un repo:
+
+- **`main`** — el código fuente (esto).
+- **`gh-pages`** — la web publicada que sirve GitHub Pages. Se genera, no se edita.
+
+La carpeta `site/` es el checkout de `gh-pages`; está ignorada por este árbol.
 
 ## Qué hay
 
@@ -48,7 +52,7 @@ ejecuta los pasos en el orden en que se pasan.
 ```bash
 mise exec python@3.14.6 -- python tools/build_arena.py
 mise exec python@3.14.6 -- python tools/make_site.py
-cd site && git add -A && git commit -m "..." && git push origin main
+cd site && git add -A && git commit -m "..." && git push
 ```
 
-GitHub Pages tarda medio minuto en servir el build nuevo.
+`site/` empuja a `gh-pages`; GitHub Pages tarda medio minuto en servir el build nuevo.
