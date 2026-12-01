@@ -38,7 +38,8 @@ jobs:
 
       - name: Sanity-check the build
         run: |
-          test -s site/juego.html
+          test -s site/game.html
+          test -s site/juego.html        # legacy redirect stub, never removed
           test -s site/index.html
           test -f site/.nojekyll
           n=$(ls site/models/*.glb | wc -l)

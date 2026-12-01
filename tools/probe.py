@@ -46,7 +46,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = {
     "demo": (os.path.join(ROOT, "demo"), "ccarf-arena-demo.html"),
-    "site": (os.path.join(ROOT, "site"), "juego.html"),
+    "site": (os.path.join(ROOT, "site"), "game.html"),
 }
 SCRATCH = os.environ.get("BH_AGENT_WORKSPACE") or os.path.join(tempfile.gettempdir(), "probe-ccarf")
 ID_FILE = os.path.join(ROOT, ".probe-id")

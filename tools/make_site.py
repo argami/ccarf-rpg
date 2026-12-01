@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Monta site/ listo para GitHub Pages: landing + juego + solo los modelos usados."""
+"""Build site/ for GitHub Pages: landing page, game and only the models it uses.
+
+The published entry point is game.html. juego.html is kept as a permanent
+redirect stub because that URL was shared before the rename and must keep
+working forever; it costs twelve lines and one extra file per deploy.
+"""
 
 import os
 import re
@@ -11,12 +16,24 @@ GAME = os.path.join(ROOT, "demo", "ccarf-arena-demo.html")
 LANDING = os.path.join(ROOT, "tools", "landing_template.html")
 HERO = os.path.join(ROOT, "demo", "hero.jpg")
 
+# old URL -> new URL. Never delete an entry from this table.
+LEGACY = {"juego.html": "game.html"}
+
+REDIRECT = """<!doctype html>
+<meta charset="utf-8">
+<title>moved — ccarf-rpg</title>
+<link rel="canonical" href="{new}">
+<meta http-equiv="refresh" content="0; url={new}">
+<meta name="robots" content="noindex">
+<p>This page moved to <a href="{new}">{new}</a>.</p>
+"""
+
 
 def main():
     html = open(GAME, encoding="utf-8").read()
 
     if os.path.isdir(SITE):
-        # se vacía el contenido pero nunca .git: el repo de Pages vive aquí
+        # wipe the contents but never .git: the Pages repo lives here
         for n in os.listdir(SITE):
             if n == ".git":
                 continue
@@ -24,27 +41,32 @@ def main():
             shutil.rmtree(full) if os.path.isdir(full) else os.remove(full)
     os.makedirs(os.path.join(SITE, "models"), exist_ok=True)
 
-    # solo los modelos que el juego referencia de verdad
+    # only the models the game really references
     refs = sorted(set(re.findall(r"models/([\w.\-]+\.glb)", html)))
-    faltan = [r for r in refs if not os.path.exists(os.path.join(ROOT, "demo", "models", r))]
-    if faltan:
-        raise SystemExit("faltan modelos referenciados: %s" % ", ".join(faltan))
+    missing = [r for r in refs if not os.path.exists(os.path.join(ROOT, "demo", "models", r))]
+    if missing:
+        raise SystemExit("missing referenced models: %s" % ", ".join(missing))
     for r in refs:
         shutil.copy2(os.path.join(ROOT, "demo", "models", r), os.path.join(SITE, "models", r))
 
-    open(os.path.join(SITE, "juego.html"), "w", encoding="utf-8").write(html)
+    open(os.path.join(SITE, "game.html"), "w", encoding="utf-8").write(html)
     open(os.path.join(SITE, "index.html"), "w", encoding="utf-8").write(
         open(LANDING, encoding="utf-8").read())
     open(os.path.join(SITE, ".nojekyll"), "w").write("")
 
+    for old, new in LEGACY.items():
+        open(os.path.join(SITE, old), "w", encoding="utf-8").write(REDIRECT.format(new=new))
+
     if os.path.exists(HERO):
         shutil.copy2(HERO, os.path.join(SITE, "hero.jpg"))
     else:
-        print("aviso: falta demo/hero.jpg (la portada saldrá sin imagen)")
+        print("warning: demo/hero.jpg is missing (the landing page will have no image)")
 
-    total = sum(os.path.getsize(os.path.join(dp, f))
-                for dp, _, fs in os.walk(SITE) for f in fs)
-    print("site/ listo: %d modelos, %.1f MB" % (len(refs), total / 1e6))
+    total = 0
+    for dp, dirs, fs in os.walk(SITE):
+        dirs[:] = [d for d in dirs if d != ".git"]   # the Pages repo is not part of the site
+        total += sum(os.path.getsize(os.path.join(dp, f)) for f in fs)
+    print("site/ ready: %d models, %.1f MB" % (len(refs), total / 1e6))
 
 
 if __name__ == "__main__":
