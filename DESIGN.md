@@ -26,11 +26,11 @@ The game prepares you for the CCAR-F exam without reproducing its questions: it 
 **A single screen, no scroll.** Five interior zones in a ring, five seams between them and a central plaza. Everything visible at once.
 
 ```
-              D1 Agentes
+              D1 Agents
          ╱                  ╲
-   D5 Contexto   ( plaza )   D2 Herramientas
+   D5 Context   ( plaza )   D2 Tools
          ╲                  ╱
-        D4 Prompting —— D3 Configuración
+        D4 Prompting —— D3 Configuration
 ```
 
 - **Interior zones (5)** — the pure domain. Only questions from that domain.
