@@ -395,7 +395,7 @@ addEventListener('keydown', function(ev){
 
 def _sub(out, old, new, label):
     if out.count(old) != 1:
-        raise SystemExit('barra_patch: %s -> %d coincidencias' % (label, out.count(old)))
+        raise SystemExit('action_bar_patch: %s -> %d coincidencias' % (label, out.count(old)))
     return out.replace(old, new)
 
 

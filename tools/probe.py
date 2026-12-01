@@ -16,15 +16,15 @@ quieras y se ejecutan de izquierda a derecha.
 
 Ejemplos:
   # una sola pregunta
-  mise exec python@3.14.6 -- python tools/probar.py --js "__dbg.me.pos.toArray()"
+  mise exec python@3.14.6 -- python tools/probe.py --js "__dbg.me.pos.toArray()"
 
   # cruzar el puente y fotografiarlo
-  mise exec python@3.14.6 -- python tools/probar.py \
+  mise exec python@3.14.6 -- python tools/probe.py \
       --tp -123 -145 --look 0.94 --js "__dbg.mundo.suelo(-123,-145)" \
       --walk w 4 --shot puente
 
   # ¿hay algo bloqueando en un punto?
-  mise exec python@3.14.6 -- python tools/probar.py \
+  mise exec python@3.14.6 -- python tools/probe.py \
       --js "__dbg.cols.filter(c=>Math.hypot(c.x+123.6,c.z+144.9)<3).length"
 
 Opciones de arranque:
@@ -48,7 +48,7 @@ SRC = {
     "demo": (os.path.join(ROOT, "demo"), "ccarf-arena-demo.html"),
     "site": (os.path.join(ROOT, "site"), "juego.html"),
 }
-SCRATCH = os.environ.get("BH_AGENT_WORKSPACE") or os.path.join(tempfile.gettempdir(), "probar-ccarf")
+SCRATCH = os.environ.get("BH_AGENT_WORKSPACE") or os.path.join(tempfile.gettempdir(), "probe-ccarf")
 ID_FILE = os.path.join(ROOT, ".probe-id")
 
 
@@ -192,7 +192,7 @@ def main(argv):
 
             for nombre, vals in cola:
                 if time.time() - t0 > args.timeout:
-                    print("[probar] límite de %.0f s alcanzado" % args.timeout, flush=True)
+                    print("[probe] límite de %.0f s alcanzado" % args.timeout, flush=True)
                     break
                 if nombre == "--tp":
                     x, z = float(vals[0]), float(vals[1])

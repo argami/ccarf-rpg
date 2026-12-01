@@ -119,7 +119,7 @@ function revisionTick(){}
 
 def _sub(out, old, new, label):
     if out.count(old) != 1:
-        sys.exit('revision_patch: %s -> %d coincidencias' % (label, out.count(old)))
+        sys.exit('review_patch: %s -> %d coincidencias' % (label, out.count(old)))
     return out.replace(old, new)
 
 
