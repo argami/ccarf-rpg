@@ -1,0 +1,70 @@
+name: publicar
+
+# Cada push a main reconstruye el juego y lo publica en gh-pages.
+# La web se sirve desde ahí (Settings > Pages), así que este job es la única
+# vía por la que cambia lo que ve la gente.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Traer el código
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Construir el juego
+        run: |
+          python tools/build_arena.py
+          python tools/make_site.py
+
+      - name: Comprobar que el build no salió vacío
+        run: |
+          test -s site/juego.html
+          test -s site/index.html
+          test -s site/.nojekyll
+          n=$(ls site/models/*.glb | wc -l)
+          echo "modelos publicados: $n"
+          test "$n" -ge 20
+
+      - name: Traer gh-pages al lado
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: publicar
+
+      - name: Volcar la web en gh-pages
+        run: |
+          rsync -a --delete --exclude .git site/ publicar/
+
+      - name: Publicar si hay algo nuevo
+        run: |
+          cd publicar
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "la web ya estaba al día"
+            exit 0
+          fi
+          git commit -q -m "Web: build de ${GITHUB_SHA::7}"
+          git push -q origin gh-pages
+          echo "publicado ${GITHUB_SHA::7}"
