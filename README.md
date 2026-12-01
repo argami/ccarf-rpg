@@ -1,69 +1,74 @@
 # El Reino de las Cartas — Anthropic Kingdom
 
-Juego 3D en el navegador (Three.js) para estudiar el **CCAR-F**: cinco dominios, criaturas
-que guardan las preguntas del mazo y duelos entre jugadores. Se juega en
+A 3D game in the browser (Three.js) for studying the **CCAR-F**: five domains, creatures that hold
+the deck's questions, and duels between players. Play it at
 <https://argami.github.io/ccarf-rpg/>.
 
-Dos ramas, un repo:
+Two branches, one repo:
 
-- **`main`** — el código fuente (esto).
-- **`gh-pages`** — la web publicada que sirve GitHub Pages. Se genera, no se edita.
+- **`main`** — the source code (this one).
+- **`gh-pages`** — the published site that GitHub Pages serves. Generated, never edited by hand.
 
-La carpeta `site/` es el checkout de `gh-pages`; está ignorada por este árbol.
+The `site/` folder is a checkout of `gh-pages`; it is ignored by this tree.
 
-## Qué hay
+## What is here
 
 ```
-tools/            los parches que montan el juego, uno por tema
-  build_arena.py    ensambla demo/ccarf-arena-demo.html a partir de demo/*.bak + parches
-  make_site.py      copia el juego y solo los modelos usados a site/
-  probar.py         probador Playwright: entra al juego, ejecuta JS, hace capturas
-  i18n.json         tabla de textos es -> en
-  landing_template.html   la portada
-demo/             el juego compilado, modelos glb y la portada
-monstruos/        material de criaturas
-assets/           packs originales de modelos (solo los que usa el build)
-DESIGN.md         notas de diseño
+tools/            the patches that assemble the game, one per topic
+  build_arena.py    builds demo/ccarf-arena-demo.html from demo/*.bak + patches
+  make_site.py      copies the game and only the models it uses into site/
+  make_map.py       bakes the zone map (demo/map.json) and the map page
+  probe.py          Playwright prober: opens the game, runs JS, takes screenshots
+  i18n.json         es -> en text table (the Spanish strings are the keys, on purpose)
+  landing_template.html   the landing page
+demo/             the built game, the glb models and the landing assets
+creatures/        creature material: previews, contact sheet and catalogue (dev only)
+assets/           original model packs, only the ones the build uses (dev only)
+DESIGN.md         design notes
 ```
 
-## Construir
+## Build
 
 ```bash
 mise exec python@3.14.6 -- python tools/build_arena.py   # -> demo/ccarf-arena-demo.html
-mise exec python@3.14.6 -- python tools/make_site.py      # -> site/
+mise exec python@3.14.6 -- python tools/make_site.py     # -> site/
 ```
 
-`build_arena.py` aplica una treintena de `*_patch.py` en orden sobre la plantilla; cada
-parche hace una cosa y falla en voz alta si su ancla no aparece exactamente una vez.
-Si tocas el juego, casi siempre es un parche nuevo, no editar el HTML a mano.
+`build_arena.py` applies about thirty `*_patch.py` modules in order over the template; each patch
+does one thing and fails loudly if its anchor does not appear exactly once. If you touch the game,
+it is almost always a new patch, not a hand edit of the HTML.
 
-## Probar
+## Probe
 
 ```bash
-mise exec python@3.14.6 -- python tools/probar.py --tp 0 300 --wait 5 \
-  --js "(()=>({duelo: __sel.estado2().duel}))()" --shot prueba
+mise exec python@3.14.6 -- python tools/probe.py --tp 0 300 --wait 5 \
+  --js "(()=>({duel: __sel.estado2().duel}))()" --shot check
 ```
 
-Levanta un servidor local, entra con un código de prueba persistente (`.probe-id`) y
-ejecuta los pasos en el orden en que se pasan.
+It starts a local server, joins with a persistent test code (`.probe-id`) and runs the steps in the
+order they are given. `--source site` points it at `site/game.html` instead of the demo build.
 
-## Publicar
+## Publish
 
-Basta con subir el código:
+Just push the code:
 
 ```bash
 git add -A && git commit -m "..." && git push origin main
 ```
 
-El workflow `.github/workflows/publicar.yml` construye el juego, lo vuelca en `gh-pages` y
-GitHub Pages lo sirve medio minuto después. Si el build sale vacío o se queda sin modelos, el
-job falla y no publica nada: la web anterior sigue en pie.
+The `.github/workflows/publish.yml` workflow builds the game, stages it into `gh-pages` and GitHub
+Pages serves it half a minute later. If the build comes out empty or short of models, the job fails
+and publishes nothing: the previous site stays up.
 
-Cada build lleva su sello en el HTML, útil para saber qué está sirviendo la web:
+The entry point is `game.html`. `juego.html` is kept as a permanent redirect to it, because that URL
+was shared before the rename.
+
+Every build carries its own stamp in the HTML, which is the cheapest way to know what the site is
+serving:
 
 ```bash
-curl -s https://argami.github.io/ccarf-rpg/juego.html | grep -o '<!-- build [^>]*-->'
+curl -s https://argami.github.io/ccarf-rpg/game.html | grep -o '<!-- build [^>]*-->'
 ```
 
-Publicar a mano sigue siendo posible (`build_arena` + `make_site` + commit en `site/` y push a
-`gh-pages`), pero antes hay que `git -C site pull` para no pisar lo que subió el bot.
+Publishing by hand still works (`build_arena` + `make_site` + commit inside `site/` and push to
+`gh-pages`), but run `git -C site pull` first or you will overwrite what the bot pushed.
