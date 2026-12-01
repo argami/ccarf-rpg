@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Character creation screen: name, appearance and starting zone."""
 
-CSS = """  /* ---------- creación de personaje ---------- */
+CSS = """  /* ---------- character creation ---------- */
   #chargen{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:flex-end;
            background:linear-gradient(90deg,rgba(6,9,13,.10) 0%,rgba(6,9,13,.10) 46%,rgba(6,9,13,.72) 62%,rgba(6,9,13,.92) 100%);
            padding:20px 34px 20px 20px;pointer-events:none}
@@ -67,14 +67,14 @@ HTML = """<div id="chargen">
 """
 
 JS = r"""
-// ================= creación de personaje =================
+// ================= character creation =================
 const ASPECTOS = ['#c86a52','#5b8fd0','#5ec27a','#e0b64a','#9d7bd8','#d8d2c0','#c86fa0'];
 const VISORES = ['#8fe3ff','#ffd166','#ff7b7b','#b6ff9e','#c9a7ff','#ffffff'];
 const CAPAS   = ['#00000000','#7a2f2f','#2f4f7a','#3d6b3d','#6a4a9a','#8a7440'];
 const SOMBREROS = [['ninguno','NINGUNO'],['capucha','CAPUCHA'],['mago','MAGO'],['corona','CORONA']];
 const ARMAS     = [['ninguna','NINGUNA'],['baston','BASTÓN'],['espada','ESPADA'],['hacha','HACHA']];
 const ALTURAS   = [['bajo','BAJO'],['medio','MEDIO'],['alto','ALTO']];
-// tirada inicial: cada partida propone un avatar distinto
+// initial roll: each game proposes a different avatar
 const alAzar = n => Math.floor(Math.random()*n);
 const iArm = alAzar(ASPECTOS.length), iVis = alAzar(VISORES.length), iCap = 1 + alAzar(CAPAS.length-1);
 const iSom = alAzar(SOMBREROS.length), iArm2 = alAzar(ARMAS.length), iAlt = alAzar(ALTURAS.length);
@@ -168,7 +168,7 @@ let jugando = false;
 })();
 
 function aplicarAvatar(){
-  // colores: cuerpo y visor son mallas distintas
+  // colours: body and visor are different meshes
   me.root.traverse(o=>{
     if(!o.isMesh || !o.material || !o.material.color) return;
     const n = (o.material.name || '') + ' ' + (o.name || '');
@@ -178,21 +178,21 @@ function aplicarAvatar(){
 
   limpiarExtras();
 
-  // capa
+  // cape
   if(capaElegida !== '#00000000'){
     const capa = pieza(new THREE.PlaneGeometry(.62, .95, 4, 4),
       capaElegida, {side:THREE.DoubleSide, roughness:.95});
     const pos = capa.geometry.attributes.position;
     for(let i=0;i<pos.count;i++){
       const x = pos.getX(i), y = pos.getY(i);
-      pos.setZ(i, -Math.abs(x)*.22 - (y+.575)*.06);   // cae hacia atrás
+      pos.setZ(i, -Math.abs(x)*.22 - (y+.575)*.06);   // falls backwards
     }
     capa.geometry.computeVertexNormals();
-    capa.rotation.y = Math.PI;          // la cara de la tela mira hacia atrás
+    capa.rotation.y = Math.PI;          // the cloth face looks backwards
     pegarA('mixamorig:Spine2', capa, -.02, -.16, 0);
   }
 
-  // sombrero
+  // hat
   if(sombreroElegido === 'capucha'){
     pegarA('mixamorig:Head', pieza(new THREE.SphereGeometry(.19, 12, 10, 0, Math.PI*2, 0, Math.PI*.62),
       '#2b2b30', {side:THREE.DoubleSide}), .03, 0, 0);
@@ -211,10 +211,10 @@ function aplicarAvatar(){
     }
   }
 
-  // arma en la mano derecha
+  // weapon in the right hand
   if(armaElegida === 'baston'){
     const palo = pieza(new THREE.CylinderGeometry(.024, .024, 1.5, 8), '#5a4326');
-    pegarA('mixamorig:RightHand', palo, .25, .02, .04);      // vertical, apoyado en la mano
+    pegarA('mixamorig:RightHand', palo, .25, .02, .04);      // vertical, resting on the hand
     const orbe = pieza(new THREE.SphereGeometry(.075, 10, 8), '#7fd8ff', {emissive:'#3fa8d8', emissiveIntensity:1.4});
     pegarA('mixamorig:RightHand', orbe, 1.02, .02, .04);
   } else if(armaElegida === 'espada'){
@@ -230,7 +230,7 @@ function aplicarAvatar(){
     pegarA('mixamorig:RightHand', filo, .62, 0, .02);
   }
 
-  // altura
+  // height
   const k = alturaElegida === 'bajo' ? .9 : alturaElegida === 'alto' ? 1.1 : 1;
   me.root.scale.setScalar(k);
 }
@@ -241,7 +241,7 @@ function pintarAvatar(){
   const p = INNS[z.id - 1];
   me.pos.set(p.x + 7, 0, p.z + 17);
   me.heading = 0;
-  me.root.rotation.y = 0;      // de cara a la cámara: así te ves mientras eliges
+  me.root.rotation.y = 0;      // facing the camera: so you see yourself while choosing
   me.root.position.set(me.pos.x, h(me.pos.x, me.pos.z), me.pos.z);
   aplicarAvatar();
 }
@@ -275,13 +275,13 @@ def apply(html: str) -> str:
         assert old in out, "chargen: no encontrado " + old[:70]
         out = out.replace(old, new, 1)
 
-    swap("  /* ---------- posada / tienda ---------- */", CSS + "  /* ---------- posada / tienda ---------- */")
+    swap("  /* ---------- inn / shop ---------- */", CSS + "  /* ---------- inn / shop ---------- */")
     swap('<div id="shop">', HTML + '<div id="shop">')
 
     # the game state starts stopped and unnamed
     swap("""let camDist = QS.has('dist') ? parseFloat(QS.get('dist')) : 8.2;""",
          """let camDist = QS.has('dist') ? parseFloat(QS.get('dist')) : 8.2;
-// retrato de creación: cámara cerca y de frente
+// creation portrait: camera close and head-on
 if(!jugando){ camDist = 5.0; camPitch = 0.22; camYaw = 0.35; document.body.classList.add('enchg'); }""")
     swap("const G = { hp:100, hpMax:100, exp:0, lvl:1, coins:0, inDuel:false, dead:false };",
          "const G = { hp:100, hpMax:100, exp:0, lvl:1, coins:0, inDuel:false, dead:false, jugando:false };")
@@ -298,7 +298,7 @@ if(!jugando){ camDist = 5.0; camPitch = 0.22; camYaw = 0.35; document.body.class
   if(tiendaAbierta){ cerrarTienda(); return; }""")
 
     # the creation screen, after me, INNS and h() exist
-    swap("// ---------------- entrada", JS + "\n// ---------------- entrada")
+    swap("// ---------------- entry", JS + "\n// ---------------- entry")
 
     # the river, a bit lower (the bridge already sits flush with the bank)
     swap("const nivel = h(x, z) + 4.3;", "const nivel = h(x, z) + 3.9;")

@@ -9,12 +9,12 @@
 """
 
 CSS = r"""
-/* ---------- franja inferior y barra de exp fuera ---------- */
+/* ---------- bottom strip and exp bar gone ---------- */
 #foot{ display:none !important }
-#dFlee{ display:none !important }   /* escapar vive ahora en la botonera */
-#myCode{ display:none !important }  /* el codigo se pide desde la botonera */
+#dFlee{ display:none !important }   /* flee now lives in the action bar */
+#myCode{ display:none !important }  /* the code is requested from the action bar */
 
-/* ---------- registro de combates (solo lectura) ---------- */
+/* ---------- fight log (read only) ---------- */
 #log{
   position:fixed; left:18px; bottom:22px; width:276px; padding:9px 11px;
   box-sizing:border-box; z-index:40;
@@ -50,7 +50,7 @@ CSS = r"""
   border-bottom:1px dotted rgba(226,200,135,.55)
 }
 
-/* ---------- botonera centrada ---------- */
+/* ---------- centred action bar ---------- */
 #barra{
   position:fixed; left:50%; bottom:18px; transform:translateX(-50%);
   display:flex; align-items:flex-end; gap:9px; padding:8px 10px; z-index:41;
@@ -89,7 +89,7 @@ CSS = r"""
 }
 #barra .sep{ width:1px; align-self:stretch; margin:2px; background:rgba(169,140,68,.3) }
 
-/* ---------- modal de teclas ---------- */
+/* ---------- keys modal ---------- */
 #keys{
   position:fixed; inset:0; z-index:64; display:none;
   align-items:center; justify-content:center; padding:20px;
@@ -217,7 +217,7 @@ HTML = r"""
 """
 
 JS = r"""
-// ================= barra de accion + registro de combates =================
+// ================= action bar + fight log =================
 const LOG_MAX = 40;
 window.__revs = window.__revs || [];
 
@@ -281,7 +281,7 @@ function guardarLog(){
   }catch(e){}
 }
 
-// cada duelo que termina deja su linea y guarda el repaso para el enlace
+// every finished duel leaves its line and keeps the review for the link
 function registrarCombate(rev){
   if(!rev || !rev.d) return;
   window.__revs.push(rev);
@@ -289,7 +289,7 @@ function registrarCombate(rev){
   guardarLog();
 }
 
-// al volver al reino, el registro sigue donde lo dejaste
+// on returning to the realm, the log stays where you left it
 function restaurarLog(){
   try{
     const crudo = localStorage.getItem(LOG_KEY);
@@ -335,7 +335,7 @@ function barraTick(){
   const enDuelo = !!(typeof G !== 'undefined' && G.inDuel);
   const esc = $('bEsc');
   if(esc) esc.classList.toggle('on', enDuelo);
-  // nada se puede pulsar con un modal delante (salvo escapar, que no abre modal)
+  // nothing can be clicked with a modal in front (except flee, which opens no modal)
   const bloqueado = typeof modalAbierto !== 'undefined' ? !!modalAbierto : false;
   const pvpB = $('bPvp');
   if(pvpB){ pvpB.disabled = bloqueado || !hayRival();

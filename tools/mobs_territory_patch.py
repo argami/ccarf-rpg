@@ -4,7 +4,7 @@
 # inside it, like the old bots with their orbit. If it chases and leaves the
 # circle, it stops chasing and goes back.
 
-ANILLO = r"""// territorio de una criatura: círculo doble dibujado sobre el terreno
+ANILLO = r"""// a creature's territory: double circle drawn on the ground
 function anilloTerritorio(m){
   const g = new THREE.Group();
   [1, .962].forEach((f, k)=>{
@@ -48,7 +48,7 @@ REPL = [
      "        m.target = {x: m.terr.x + Math.cos(a)*rr, z: m.terr.z + Math.sin(a)*rr};"),
     ("    m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(dx, dz), dt, 3.4);\n    setAct(m, 'Walk');",
      "    m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(dx, dz), dt, 3.4);\n"
-     "    // si el paseo lo ha sacado del círculo, vuelve a casa\n"
+     "    // if roaming took it out of the circle, it goes back home\n"
      "    const ox = m.pos.x - m.terr.x, oz = m.pos.z - m.terr.z;\n"
      "    if(Math.hypot(ox, oz) > m.terr.r) m.target = {x: m.terr.x, z: m.terr.z};\n"
      "    setAct(m, 'Walk');"),

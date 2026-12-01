@@ -6,8 +6,8 @@ Applied after inns_patch. It moves the plaza inn to the edge of the paving
 """
 
 PLAZA_JS = r"""
-// ================= plaza: mármol y castillo =================
-const PLAZA_R = 46;          // medio lado del enlosado
+// ================= plaza: marble and castle =================
+const PLAZA_R = 46;          // half side of the paving
 const CASTILLO = { x:0, z:0 };
 
 function texturaMarfil(){
@@ -15,7 +15,7 @@ function texturaMarfil(){
   c.width = c.height = 512;
   const g = c.getContext('2d');
   g.fillStyle = '#efeae1'; g.fillRect(0,0,512,512);
-  // vetas
+  // veins
   let semilla = 3;
   const rnd = ()=> (semilla = (semilla*16807) % 2147483647) / 2147483647;
   for(let i=0;i<26;i++){
@@ -32,7 +32,7 @@ function texturaMarfil(){
     g.lineWidth = .6 + rnd()*2.2;
     g.stroke();
   }
-  // juntas de losas
+  // paving joints
   g.strokeStyle = 'rgba(150,150,150,.35)'; g.lineWidth = 1.4;
   for(let i=0;i<=4;i++){
     const p = i*128;
@@ -52,7 +52,7 @@ function construirPlaza(){
   const pos = g.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setZ(i, -h(CASTILLO.x + x, CASTILLO.z + z) - .18);   // se ajusta al terreno
+    pos.setZ(i, -h(CASTILLO.x + x, CASTILLO.z + z) - .18);   // it follows the terrain
   }
   g.computeVertexNormals();
   const suelo = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
@@ -62,7 +62,7 @@ function construirPlaza(){
   suelo.receiveShadow = true;
   scene.add(suelo);
 
-  // medallón central y borde
+  // central medallion and rim
   const marmol = new THREE.MeshStandardMaterial({map: tex, roughness:.3, metalness:.05});
   const borde = new THREE.Mesh(new THREE.RingGeometry(15.5, 17.2, 64),
     new THREE.MeshStandardMaterial({color:'#cfc7b8', roughness:.45, metalness:.1}));
@@ -91,11 +91,11 @@ function construirCastillo(){
   const g = new THREE.Group();
   const y0 = h(CASTILLO.x, CASTILLO.z) + .1;
 
-  // basamento
+  // plinth
   const base = new THREE.Mesh(new THREE.CylinderGeometry(17.5, 18.5, 2.2, 8), piedraOsc);
   base.position.y = 1.1; base.castShadow = base.receiveShadow = true; g.add(base);
 
-  // muralla octogonal con almenas
+  // octagonal wall with battlements
   const muro = new THREE.Mesh(new THREE.CylinderGeometry(15.4, 15.6, 6.4, 8), piedra);
   muro.position.y = 5.2; muro.castShadow = true; muro.receiveShadow = true; g.add(muro);
   const almenaG = new THREE.BoxGeometry(1.5, 1.25, 1.1);
@@ -108,7 +108,7 @@ function construirCastillo(){
     g.add(almena);
   }
 
-  // torres en las esquinas
+  // towers at the corners
   for(let i=0;i<4;i++){
     const a = i/4*Math.PI*2 + Math.PI/4;
     const tx = Math.cos(a)*13.4, tz = Math.sin(a)*13.4;
@@ -123,7 +123,7 @@ function construirCastillo(){
     bandera.position.set(tx + .8, 22.4, tz); g.add(bandera);
   }
 
-  // torre del homenaje
+  // keep tower
   const torreon = new THREE.Mesh(new THREE.BoxGeometry(9.5, 17, 9.5), piedra);
   torreon.position.y = 10.5; torreon.castShadow = true; g.add(torreon);
   const almenaG2 = new THREE.BoxGeometry(1.4, 1.4, 1.2);
@@ -141,7 +141,7 @@ function construirCastillo(){
   tejadoTorreon.rotation.y = Math.PI/4; tejadoTorreon.position.y = 24.2;
   tejadoTorreon.castShadow = true; g.add(tejadoTorreon);
 
-  // puerta principal, orientada a +z (la entrada de la plaza)
+  // main gate, facing +z (the plaza entrance)
   const arco = new THREE.Mesh(new THREE.BoxGeometry(4.6, 6.2, 1.4), piedraOsc);
   arco.position.set(0, 3.2, 15.2); g.add(arco);
   const hoja = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.2, .5), madera);
@@ -156,7 +156,7 @@ function construirCastillo(){
     luz.position.set(dx, 5.4, 16.6); g.add(luz);
   });
 
-  // escalinata de entrada
+  // entrance steps
   for(let i=0;i<4;i++){
     const esc = new THREE.Mesh(new THREE.BoxGeometry(8 - i*1.1, .4, 1.6), marmolPiedra());
     esc.position.set(0, .2 + i*.4, 19.6 + i*1.5);
@@ -191,7 +191,7 @@ def apply(html: str) -> str:
          "{id:'P0', zone:0, nombre:'Posada de la Plaza',   x:0,   z:32},")
 
     # build plaza and castle right before the inns
-    swap("// ================= posadas =================",
-         PLAZA_JS + "\n// ================= posadas =================")
+    swap("// ================= inns =================",
+         PLAZA_JS + "\n// ================= inns =================")
 
     return out

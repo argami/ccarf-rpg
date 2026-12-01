@@ -6,10 +6,10 @@ steps away, so that waking up at the inn you are not still tied to anything.
 """
 
 JS = r"""
-// ---- morir corta el combate y suelta a todo el que te iba detras ----
+// ---- dying cuts the fight and releases everyone chasing you ----
 function cancelarCombates(){
   try{
-    // el duelo de criatura se corta aqui mismo y se cierra el careo
+    // the creature duel is cut right here and the face-off closes
     if(typeof D !== 'undefined' && D) D = null;
     if(typeof G !== 'undefined') G.inDuel = false;
     const dv = $('duel'); if(dv) dv.classList.remove('on');
@@ -21,14 +21,14 @@ function cancelarCombates(){
     const dq = $('dQ'); if(dq) dq.textContent = '';
     if(typeof ultimoMob !== 'undefined') ultimoMob = null;
 
-    // el PvP en curso se da por perdido y se limpia
+    // the PvP in progress is counted as lost and cleared
     if(typeof pvp !== 'undefined' && pvp){
       try{ pvpEnviar({ t:'timeout', d: pvp.id, r: pvp.r }); }catch(e){}
       pvp = null;
     }
     if(typeof retoPend !== 'undefined') retoPend = null;
 
-    // todas las criaturas que te estaban persiguiendo sueltan y se alejan
+    // all creatures that were chasing you let go and back away
     const lista = (window.__dbg && __dbg.mobs) ? __dbg.mobs : [];
     lista.forEach(function(m){
       if(!m || m.dead) return;
@@ -53,7 +53,7 @@ def apply(out: str) -> str:
     out = _sub(out,
         "function morir(){\n  G.dead = true; G.inDuel = false;\n  duelEl.classList.remove('on');",
         "function morir(){\n  G.dead = true; G.inDuel = false;\n  duelEl.classList.remove('on');\n"
-        "  cancelarCombates();   // caer cancela la pelea y suelta a los que te acosaban",
+        "  cancelarCombates();   // falling cancels the fight and releases those harassing you",
         'llamada')
     # hook so it can be tested
     out = _sub(out, "try { window.__dbg.pvp = {",

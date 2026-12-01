@@ -6,7 +6,7 @@ domain and no "nobody's" land is left around.
 """
 
 NOISE = r"""
-// ---------------- regiones geográficas: el mundo entero repartido ----------------
+// ---------------- geographic regions: the whole world divided ----------------
 function geoHash(ix, iz){
   let h = (ix | 0) * 374761393 + (iz | 0) * 668265263;
   h = (h ^ (h >> 13)) * 1274126177;
@@ -23,19 +23,19 @@ function geoFbm(x, z){
   return geoNoise(x / 140, z / 140) * .60 + geoNoise(x / 58, z / 58) * .28 + geoNoise(x / 23, z / 23) * .12;
 }
 
-/** Relieve local con un radio de ~22 m: > 0 cresta, < 0 vaguada. */
+/** Local relief with a radius of ~22 m: > 0 ridge, < 0 hollow. */
 function geoLap(x, zz, d){
   d = d || 45;
   return (h(x, zz) * 4 - h(x + d, zz) - h(x - d, zz) - h(x, zz + d) - h(x, zz - d)) / 4;
 }
 
-/** [dominio más cercano, segundo, mezcla]. 0 = bien dentro del primero,
- *  1 = justo en la frontera (los dos colores se funden). Sin huecos: cada
- *  punto del mundo pertenece a alguien. */
+/** [nearest domain, second, blend]. 0 = well inside the first,
+ *  1 = right on the border (both colours blend). No gaps: every
+ *  point of the world belongs to someone. */
 function dominioMezcla(x, zz, lap){
   if(lap === undefined) lap = geoLap(x, zz);
-  // el desplazamiento se apaga junto a cada centro: así ningún dominio pierde su
-  // capital, y en cambio en las fronteras el ruido manda
+  // the offset fades out near each centre: so no domain loses its
+  // capital, while at the borders the noise rules
   let dmin = 1e9;
   for(let i = 0; i < ZONES.length; i++){
     const zn = ZONES[i];
@@ -44,10 +44,10 @@ function dominioMezcla(x, zz, lap){
   const peso = Math.min(1, dmin / 120);
   const wx = x  + (geoFbm(x * .010 + 11, zz * .010 + 3) - .5) * 300 * peso;
   const wz = zz + (geoFbm(x * .010 + 57, zz * .010 + 29) - .5) * 300 * peso;
-  // dos escalas de ruido más: la frontera se abre en bahías y se cierra en cabos,
-  // en vez de salir recta entre dos centros
-  // ondulación de la frontera: crece desde el centro (donde vale 0, así el centro
-  // de cada dominio siempre queda dentro) hasta el borde de la región
+  // two more noise scales: the border opens into bays and closes into capes,
+  // instead of running straight between two centres
+  // border wobble: it grows from the centre (where it is 0, so the centre
+  // of each domain always stays inside) up to the region border
   const roncha = (geoNoise(x / 78, zz / 78) - .5) * 2 * .55
                + (geoNoise(x / 34, zz / 34) - .5) * 2 * .26
                + (geoNoise(x / 15, zz / 15) - .5) * 2 * .08;
@@ -55,15 +55,15 @@ function dominioMezcla(x, zz, lap){
   for(let i = 0; i < ZONES.length; i++){
     const zn = ZONES[i];
     const raw = Math.hypot(wx - zn.cx, wz - zn.cz) / zn.r;
-    // el relieve empuja la frontera: los pares se pegan a las divisorias y las
-    // vaguadas, los impares se apartan, así el borde serpentea con el terreno
+    // the relief pushes the border: even pairs stick to divides and
+    // hollows, odd pairs step aside, so the edge meanders with the terrain
     const relieve = Math.tanh(lap * .55);
     const d = raw * (1 + (i % 2 ? -roncha : roncha) * .30 * Math.min(1, raw / .34))
                   * (1 + (i % 2 ? -1 : 1) * .20 * Math.min(1, raw / .30) * relieve);
     if(d < d0){ d1 = d0; i1 = i0; d0 = d; i0 = i; }
     else if(d < d1){ d1 = d; i1 = i; }
   }
-  const banda = .34;                                       // ~55 m de degradado entre biomas
+  const banda = .34;                                       // ~55 m of gradient between biomes
   const t = Math.min(1, Math.max(0, (d1 - d0) / banda));
   return [i0, i1, t];
 }
@@ -75,7 +75,7 @@ ZONEAT = """function zoneAt(x, zz){
   return ZONES[m[0]] || null;
 }"""
 
-COLOR_VIEJO = """  // bioma: el suelo manda dentro de cada zona
+COLOR_VIEJO = """  // biome: the ground rules inside each zone
   ZONES.forEach((zn,zi)=>{
     const w = zoneWeight(zn, x, z);
     if(w <= 0) return;
@@ -84,7 +84,7 @@ COLOR_VIEJO = """  // bioma: el suelo manda dentro de cada zona
     c.lerp(zc, Math.min(1, w*1.15));
   });"""
 
-COLOR_NUEVO = """  // bioma: cada punto pertenece a un dominio y la frontera es una franja corta
+COLOR_NUEVO = """  // biome: every point belongs to a domain and the border is a short band
   {
     const m = dominioMezcla(x, z), b0 = m[0], b1 = m[1], bt = m[2];
     const gr0 = .5 + .5 * Math.sin(x * .31 + b0 * 2.1) * Math.cos(z * .27 + b0);

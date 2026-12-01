@@ -10,7 +10,7 @@ CALLS = ["construirPlaza();", "construirCastillo();", "construirPosadas();",
          "construirRio();", "construirPuente();"]
 
 PREVIEW = r"""
-// ---------- escenario del registro: sólo el personaje
+// ---------- log backdrop: only the character
 const prevStage = new THREE.Group();
 const prevY = h(0, 0);
 const prevPlinth = new THREE.Mesh(
@@ -31,9 +31,9 @@ document.body.classList.add('reg');
 document.getElementById('top') && (document.getElementById('top').style.display = 'none');
 document.getElementById('hud') && (document.getElementById('hud').style.display = 'none');
 document.getElementById('foot') && (document.getElementById('foot').style.display = 'none');
-// las etiquetas de nombre de los bots tampoco deben verse
+// the bots' name tags must not be visible either
 document.querySelectorAll('.tag').forEach(t => t.style.display = 'none');
-// los bichos de las zonas ya cargadas no deben flotar sobre el vacío
+// creatures from already loaded zones must not float over the void
 const visMobs = v => { try { mobs.forEach(m => { const o = m.root || m.mesh || m.el; if (o) o.visible = v; }); } catch (e) {} };
 visMobs(false);
 const visBots = v => { try { bots.forEach(b => { if (b.root) b.root.visible = v; }); } catch (e) {} };
@@ -41,7 +41,7 @@ visBots(false);
 """
 
 ENTER = r"""
-  // el registro deja de existir: plinto fuera, HUD dentro
+  // the log ceases to exist: plinth out, HUD in
   if (prevStage.parent) scene.remove(prevStage);
   document.body.classList.remove('reg');
   document.getElementById('top') && (document.getElementById('top').style.display = '');
@@ -72,11 +72,11 @@ def apply(s: str) -> str:
   const p = INNS[z.id - 1];
   me.pos.set(p.x + 7, 0, p.z + 17);
   me.heading = 0;
-  me.root.rotation.y = 0;      // de cara a la cámara: así te ves mientras eliges
+  me.root.rotation.y = 0;      // facing the camera: so you see yourself while choosing
   me.root.position.set(me.pos.x, h(me.pos.x, me.pos.z), me.pos.z);"""
-    new_paint = """  me.pos.set(0, 0, 0);           // el registro no conoce el mapa
+    new_paint = """  me.pos.set(0, 0, 0);           // the log does not know the map
   me.heading = 0;
-  me.root.rotation.y = 0;        // de cara a la cámara
+  me.root.rotation.y = 0;        // facing the camera
   me.root.position.set(0, h(0, 0), 0);"""
     assert old_paint in s, "no encuentro pintarAvatar"
     s = s.replace(old_paint, new_paint, 1)
@@ -103,9 +103,9 @@ def apply(s: str) -> str:
 
     # 4) the plinth exists from the start; on entry it is removed and the world rises
     if "prevStage" not in s:
-        marker = "pintarAvatar();\n\n// ---------------- entrada"
+        marker = "pintarAvatar();\n\n// ---------------- entry"
         assert marker in s
-        s = s.replace(marker, PREVIEW + "\npintarAvatar();\n\n// ---------------- entrada", 1)
+        s = s.replace(marker, PREVIEW + "\npintarAvatar();\n\n// ---------------- entry", 1)
 
     if "if (!mundoListo)" not in s:
         anchor = "  document.getElementById('chargen').classList.add('off');\n"
@@ -120,7 +120,7 @@ def apply(s: str) -> str:
       const g = document.getElementById('cgGo').getBoundingClientRect();
       const frac = Math.min(.5, Math.max(.16, (g.left / 2) / W));
       cam.setViewOffset(W, H, Math.round((.5 - frac) * W), 0, W, H);
-      // los modelos de zona que llegan tarde tampoco deben asomar
+      // zone models that arrive late must not peek out either
       if (typeof mobs !== 'undefined') mobs.forEach(m => { const o = m.root || m.mesh; if (o && o.visible) o.visible = false; });
       if (typeof bots !== 'undefined') bots.forEach(b => { if (b.root && b.root.visible) b.root.visible = false; });
     } catch (e) {}

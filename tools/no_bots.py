@@ -13,12 +13,12 @@ BOTS_OLD = """const bots = [
   spawn('rut', '#e8dfc8', -14, -4, false),
 ];
 
-// cada bot pasea por su órbita
+// each bot strolls along its orbit
 bots.forEach((b,i)=>{
   b.orbit = {r: 9+i*4, a: i*2.1, w: 0.16+i*0.04, cx: [-6,10,-13][i], cz: [-16,-20,-6][i]};
 });"""
 
-BOTS_NEW = """// sin bots de relleno: al mundo solo entran jugadores de verdad
+BOTS_NEW = """// no filler bots: only real players enter the world
 const bots = [];"""
 
 LOOP_OLD = """  // bots

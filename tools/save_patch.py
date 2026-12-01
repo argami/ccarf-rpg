@@ -10,7 +10,7 @@ The state is written every few seconds if there are changes, and one last time
 on `pagehide` with keepalive so you do not lose your spot when the tab closes.
 """
 
-CSS = """  /* ---------- portal: código de jugador ---------- */
+CSS = """  /* ---------- portal: player code ---------- */
   #gate{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;
         background:radial-gradient(1200px 700px at 50% 40%,rgba(28,22,16,.86),rgba(6,9,13,.97));backdrop-filter:blur(3px)}
   #gate.off{display:none}
@@ -31,7 +31,7 @@ CSS = """  /* ---------- portal: código de jugador ---------- */
   .gt .err{margin:10px 0 0;color:#e08a7a;font-size:11.5px;min-height:15px;letter-spacing:.03em}
   .gt .sep{margin:18px 0 12px;border-top:1px solid rgba(255,255,255,.10)}
   .gt .mini{color:#6f675a;font-size:10.5px;letter-spacing:.08em;line-height:1.6}
-  /* tarjeta con el código recién creado, dentro del juego */
+  /* card with the freshly created code, inside the game */
   #codeCard{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:65;display:none;
             background:linear-gradient(180deg,rgba(30,25,18,.98),rgba(18,15,11,.98));
             border:1px solid rgba(200,162,74,.45);border-radius:14px;padding:14px 18px;color:#e8ddc6;
@@ -71,11 +71,11 @@ HTML = """<div id="gate">
 """
 
 JS = r"""
-// ================= identidad y partida guardada =================
+// ================= identity and saved game =================
 const RPGBASE = 'https://ccarf-sync.ccarflashcards.workers.dev';
 const SKEY = 'ccarf_rpg_sync_v1';      // { code, rev, last }
 const DEVKEY2 = 'ccarf_rpg_dev_v1';
-const ALF = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32, sin I L O U
+const ALF = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32, without I L O U
 
 function devId(){
   try{
@@ -98,7 +98,7 @@ function codigoNuevo(){
   return c;
 }
 const conGuion = c => c.slice(0,5) + '-' + c.slice(5);
-// acepta minúsculas, guiones, espacios y las confusiones típicas del alfabeto
+// accepts lowercase, dashes, spaces and the usual alphabet confusions
 function limpiarCodigo(s){
   return (s||'').toUpperCase().replace(/[^0-9A-Z]/g,'')
     .replace(/O/g,'0').replace(/[IL]/g,'1').replace(/U/g,'V');
@@ -125,7 +125,7 @@ async function subirPartida(code, rev, payload, keepalive){
   return { rev:j.rev };
 }
 
-// ---------------- estado que viaja ----------------
+// ---------------- travelling state ----------------
 function estadoActual(){
   return {
     v: 1, ts: Date.now(),
@@ -151,7 +151,7 @@ function marcarVencidos(nombres){
   });
 }
 
-// ---------------- escritura ----------------
+// ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
 
@@ -163,14 +163,14 @@ async function guardarPartida(keepalive){
   try{
     const payload = estadoActual();
     let r = await subirPartida(s.code, s.rev || 0, payload, keepalive);
-    if(r.conflicto){                      // otra pestaña/dispositivo escribió: se reengancha
+    if(r.conflicto){                      // another tab/device wrote: it re-attaches
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
     ultimoEnvio = Date.now(); sucio = false;
   }catch(e){
-    // sin red: se reintenta en el siguiente ciclo, la partida no se pierde
+    // offline: retried on the next cycle, the game is not lost
   }finally{
     guardando = false;
     if(guardarPendiente){ guardarPendiente = false; guardarPartida(); }
@@ -178,10 +178,10 @@ async function guardarPartida(keepalive){
 }
 
 function marcarSucio(){ sucio = true; }
-// La cuota gratuita de KV son 1.000 escrituras al día para TODA la cuenta.
-// A 6 s por guardado, una sola partida la agotaba en 1 h 40 y dejaba sin
-// guardar hasta las flashcards: ahora cada 60 s (1.000 escrituras = ~16 h de
-// juego) y se fuerza el guardado al ganar nivel, al morir y al salir.
+// The free KV quota is 1,000 writes a day for the WHOLE account.
+// At 6 s per save, a single game used it up in 1 h 40 and left
+// saving until the flashcards: now every 60 s (1,000 writes = ~16 h of
+// game) and the save is forced on levelling up, on dying and on exit.
 const CADA_GUARDADO = 60000;
 setInterval(()=>{ if(jugando && sucio) guardarPartida(); }, CADA_GUARDADO);
 addEventListener('pagehide', ()=>{ if(jugando) guardarPartida(true); });
@@ -238,7 +238,7 @@ async function entrarConCodigo(texto){
   aplicarPartida(r.payload || {});
 }
 
-// ---------------- arranque ----------------
+// ---------------- boot ----------------
 function aplicarPartida(st){
   if(st.personaje && PERSONAJES.some(p=>p.id === st.personaje)) personajeElegido = st.personaje;
   if(st.altura) alturaElegida = st.altura;
@@ -254,7 +254,7 @@ function aplicarPartida(st){
 
   alEntrar = { pos, rumbo, silencioso: true };
 
-  // el modelo elegido se carga antes de entrar para no aparecer con el otro
+  // the chosen model loads before entering so you do not appear as the other one
   const lista = PERSONAJES.find(p=>p.id === personajeElegido);
   if(lista && personajeElegido !== PERSONAJE_BASE){
     cambiarPersonaje(personajeElegido).then(()=> entrarAlReino(nombre))
@@ -275,9 +275,9 @@ async function iniciarSesion(){
         aplicarPartida(r.payload || {});
         return;
       }
-      // el código guardado ya no existe en el servidor: se vuelve al portal
+      // the saved code no longer exists on the server: back to the portal
       escribirSync({ code:null, rev:0 });
-    }catch(e){ /* sin red: se decide en el portal */ }
+    }catch(e){ /* offline: decided at the portal */ }
   }
   abrirGate();
 }
@@ -312,22 +312,22 @@ def apply(s: str) -> str:
         out = out.replace(old, new, 1)
 
     # gate CSS and HTML
-    swap("  /* ---------- creación de personaje ---------- */", CSS + "  /* ---------- creación de personaje ---------- */", "css")
+    swap("  /* ---------- character creation ---------- */", CSS + "  /* ---------- character creation ---------- */", "css")
     swap('<div id="chargen">', HTML + '<div id="chargen">', "html portal")
 
     # creation is no longer the first screen
     swap('<div id="chargen">', '<div id="chargen" class="off">', "chargen oculto")
 
     # the new JS is mounted right before the entry into the world
-    swap("pintarAvatar();\n\n// ---------------- entrada",
-         "pintarAvatar();\n" + JS + GATE_WIRING + "\n// ---------------- entrada", "js")
+    swap("pintarAvatar();\n\n// ---------------- entry",
+         "pintarAvatar();\n" + JS + GATE_WIRING + "\n// ---------------- entry", "js")
 
     # entrarAlReino accepts a saved destination and stores the game
     swap("""  me.pos.set(p.x + 4, 0, p.z + 9);
   me.heading = Math.PI;
   me.root.rotation.y = Math.PI;""",
-         """  cerrarGate();                 // al mundo no se entra con el portal delante
-  document.body.classList.remove('enchg');   // el HUD vuelve a ser opaco
+         """  cerrarGate();                 // you do not enter the world with the portal in front
+  document.body.classList.remove('enchg');   // the HUD is opaque again
   const destino = (alEntrar && alEntrar.pos) ? alEntrar.pos : [p.x + 4, p.z + 9];
   me.pos.set(destino[0], 0, destino[1]);
   me.heading = (alEntrar && alEntrar.rumbo != null) ? alEntrar.rumbo : Math.PI;
@@ -348,7 +348,7 @@ def apply(s: str) -> str:
 });""",
          """const enCampo = t => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 addEventListener('keydown', e=>{
-  if(!jugando || enCampo(e.target)) return;   // escribir no mueve al personaje
+  if(!jugando || enCampo(e.target)) return;   // writing does not move the character
   const k = KEYMAP[e.code]; if(!k) return;
   keys[k] = true; e.preventDefault();
 }, true);""", "teclas vs campos de texto")
@@ -393,7 +393,7 @@ function asegurarCodigo(){
   mostrarCodigo(code);
   return code;
 }
-// todo lo que cambia la partida pasa por aquí
+// everything that changes the game goes through here
 ['pointerdown','keyup'].forEach(ev => addEventListener(ev, ()=>{ if(jugando) marcarSucio(); }, true));""", "asegurarCodigo")
 
     return out

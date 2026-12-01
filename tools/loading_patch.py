@@ -91,8 +91,8 @@ def apply(out: str) -> str:
     old = "async function iniciarSesion(){\n  const s = leerSync();\n  if(s && s.code){"
     new = ("async function iniciarSesion(){\n  const s = leerSync();\n"
            "  textoCarga(s && s.code ? 'buscando tu partida' : 'preparando el reino');\n"
-           "  // si el servidor no contesta, el portal aparece igual: la pantalla de\n"
-           "  // carga no puede quedarse girando para siempre\n"
+           "  // if the server does not answer, the portal appears anyway: the loading\n"
+           "  // loading cannot spin forever\n"
            "  const perro = setTimeout(()=>{ if(!jugando) abrirGate(); }, 8000);\n"
            "  if(s && s.code){")
     assert out.count(old) == 1, 'loading_patch: iniciarSesion no encontrado'

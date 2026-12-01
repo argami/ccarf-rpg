@@ -7,15 +7,15 @@ the server sends: both players see exactly the same five.
 """
 
 BLOQUE = r"""
-// ================== PvP real: E contra otro jugador ==================
+// ================== real PvP: E against another player ==================
 const PVP_RONDAS = 5, PVP_T = 12;
-let pvp = null;              // duelo en curso
-let retoPend = null;         // reto recibido, esperando la E
+let pvp = null;              // duel in progress
+let retoPend = null;         // challenge received, waiting for E
 
 function pvpEnviar(o){
   try { if(wsReino && wsReino.readyState === 1) wsReino.send(JSON.stringify(o)); } catch(e) {}
 }
-function pvpOtro(){          // jugador remoto más cercano, a menos de 4 m
+function pvpOtro(){          // nearest remote player, within 4 m
   let best = null;
   try {
     for(const [rid, r] of remotos){
@@ -26,7 +26,7 @@ function pvpOtro(){          // jugador remoto más cercano, a menos de 4 m
   } catch(e) {}
   return best;
 }
-// la E reta (o acepta); devuelve true si ya se ha ocupado de la tecla
+// E challenges (or accepts); returns true if it already handled the key
 function pvpTecla(){
   if(retoPend){
     const r = retoPend; retoPend = null;
@@ -40,7 +40,7 @@ function pvpTecla(){
   toast2('retas a ' + otro.name + ' — espera su respuesta');
   return true;
 }
-// mismas preguntas para los dos: LCG con la semilla del servidor
+// same questions for both: LCG with the server seed
 function pvpPreguntas(seed){
   let x = (seed >>> 0) || 1;
   const rnd = () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -182,7 +182,7 @@ def _socket(out):
 def _tecla(out):
     viejo = """  const dp = posadaCerca ? posadaCerca.d : 1e9;
   const dm = near ? near.d : 1e9;"""
-    nuevo = """  if(pvpTecla()) return;          // retar o aceptar un duelo con otro jugador
+    nuevo = """  if(pvpTecla()) return;          // challenge or accept a duel with another player
   const dp = posadaCerca ? posadaCerca.d : 1e9;
   const dm = near ? near.d : 1e9;"""
     assert viejo in out, "ancla tecla E"
@@ -197,7 +197,7 @@ def _tick(out):
 
 
 def _bloque(out):
-    ancla = "// tecla E: retar a la criatura cercana"
+    ancla = "// E key: challenge the nearby creature"
     assert ancla in out, "ancla bloque"
     return out.replace(ancla, BLOQUE.strip() + "\n\n" + ancla, 1)
 

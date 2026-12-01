@@ -22,7 +22,7 @@ async function cargarModelo(id){
   if(MON_GLTF[id]) return MON_GLTF[id];
   if(!MON_PEND[id]){
     MON_PEND[id] = new GLTFLoader().loadAsync(MON_SRC[id]).then(g=>{
-      // el pack trae los colores en lineal muy oscuro: se aclaran una vez
+      // the pack ships colours in very dark linear values: they are brightened once
       g.scene.traverse(o=>{
         if(o.isMesh && o.material && o.material.color){
           o.material.color.convertLinearToSRGB();
@@ -145,7 +145,7 @@ function descargarZona(z){
   z.estado = 'fuera';
 }
 
-// carga la fauna de la zona en la que estás y retira la de las demás
+// loads the fauna of the zone you are in and unloads the rest
 function gestionarZonas(){
   ZONES.forEach(z=>{
     const d = Math.hypot(z.cx - me.pos.x, z.cz - me.pos.z);
@@ -179,7 +179,7 @@ def apply(html: str) -> str:
     # 3) per-zone plan + on-demand loading
     i = out.index("function planMonstruos(){")
     j = out.index("async function cargarMonstruos(){")
-    k = out.index("// ================= posadas =================")
+    k = out.index("// ================= inns =================")
     out = out[:i] + out[j:j] + out[k:]        # removes planMonstruos and cargarMonstruos
     out = out[:i] + NEW_LOADER + "\n" + out[i:]
 

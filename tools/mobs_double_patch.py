@@ -7,9 +7,9 @@ VIEJO_PLAN = """function planZona(z){
                        h: q[2] ? 4.6 : 2.1 + (z.id % 3) * 0.45, poly:q[5] }));
 }"""
 
-NUEVO_PLAN = """// tres tallas: pequeña (1 pregunta), mediana (2) y grande/jefe (3)
+NUEVO_PLAN = """// three sizes: small (1 question), medium (2) and large/boss (3)
 const TALLAS = [2.0, 2.9, 3.8];
-const POR_ZONA = 10;          // las mismas criaturas en todas las zonas, sin contar jefes
+const POR_ZONA = 10;          // the same creatures in every zone, not counting bosses
 
 function puntosDentro(poly, n){
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -54,7 +54,7 @@ def apply(out):
 
     # 2) how many questions each creature asks depending on its size
     out = out.replace("  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n",
-                      "  mob.qs = d.h >= 4 ? 3 : d.h >= 2.4 ? 2 : 1;   // preguntas según la talla\n"
+                      "  mob.qs = d.h >= 4 ? 3 : d.h >= 2.4 ? 2 : 1;   // questions by size\n"
                       "  if(!d.sinLinea) mob.terrLine = lineaTerritorio(mob);\n", 1)
 
     # 3) the duel asks the right number and is won with half plus one

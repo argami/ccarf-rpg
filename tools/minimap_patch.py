@@ -34,22 +34,22 @@ CSS_NUEVO = """  #mini{position:fixed;right:18px;top:16px;width:186px;height:186
         letter-spacing:.1em;color:#cfd8c8;text-shadow:0 1px 3px #000;pointer-events:none;z-index:3}
   .dot{position:absolute;width:6px;height:6px;border-radius:3px;display:none}"""
 
-JS_VIEJO_INI = "// ---------------- HUD etiquetas y minimapa"
+JS_VIEJO_INI = "// ---------------- HUD labels and minimap"
 JS_VIEJO_FIN = "const innDots = INNS.map(()=> makeDot('#ffd479', 5));"
 
-JS_NUEVO = r"""// ---------------- HUD etiquetas y minimapa (mapa de relieve) ----------------
+JS_NUEVO = r"""// ---------------- HUD labels and minimap (relief map) ----------------
 const mini = document.getElementById('mini');
 
-/* compatibilidad: el resto del juego sigue creando "dots" y llamando a mmAt,
-   pero ahora el mapa se pinta en un canvas y esos puntos no se usan. */
+/* compatibility: the rest of the game still creates "dots" and calls mmAt,
+   but the map is now painted on a canvas and those dots are unused. */
 const dots = [];
 function makeDot(){ const d = document.createElement('div'); d.className = 'dot'; return d; }
 function mmAt(){}
 const castleDot = makeDot(), innDots = INNS.map(()=> makeDot());
 
-const MM_X0 = -570, MM_Z0 = -570, MM_SPAN = 1140;   // ventana horneada, en metros
-const MM_VIEW_MINI = 260;                            // el panel pequeño enseña 260 m a tu alrededor
-const MM_N = 1280;                                   // resolución horneada (0,89 m/px)
+const MM_X0 = -570, MM_Z0 = -570, MM_SPAN = 1140;   // baked window, in metres
+const MM_VIEW_MINI = 260;                            // the small panel shows 260 m around you
+const MM_N = 1280;                                   // baked resolution (0.89 m/px)
 const MMB = { listo: false, alto: null, img: null, contornos: null };
 
 const mmc = document.createElement('canvas');
@@ -62,9 +62,9 @@ const mmctx = mmc.getContext('2d');
 
 const mm = {
   W: 186, H: 186, dpr: 1,
-  esc: 186 / MM_SPAN,          // píxeles por metro
-  cx: 0, cz: 0,                // centro de la vista
-  siguiendo: true,             // centrado en el jugador
+  esc: 186 / MM_SPAN,          // pixels per metre
+  cx: 0, cz: 0,                // view centre
+  siguiendo: true,             // centred on the player
   arrastrando: false, x0: 0, z0: 0,
 };
 
@@ -76,14 +76,14 @@ function mmMedir(){
   mmc.width = Math.round(mm.W * mm.dpr);
   mmc.height = Math.round(mm.H * mm.dpr);
   const vista = mini.classList.contains('big') ? MM_SPAN : MM_VIEW_MINI;
-  mm.escMin = mm.W / vista;                   // grande: el mapa entero · mini: tu alrededor
-  mm.escTope = mm.W / 90;                     // hasta ~90 m de ancho
+  mm.escMin = mm.W / vista;                   // big: the whole map · mini: around you
+  mm.escTope = mm.W / 90;                     // up to ~90 m wide
   if(!mm.zoom) mm.zoom = 1;
   mm.esc = mm.escMin * mm.zoom;
   if(typeof mmLeyendaPos === 'function') mmLeyendaPos();
 }
 
-/* --- ruido barato (valor + fBm): para que las fronteras no sean circunferencias --- */
+/* --- cheap noise (value + fBm): so borders are not circles --- */
 function mmHash(ix, iz){
   let h = (ix | 0) * 374761393 + (iz | 0) * 668265263;
   h = (h ^ (h >> 13)) * 1274126177;
@@ -100,7 +100,7 @@ function mmFbm(x, z){
   return mmNoise(x / 110, z / 110) * .55 + mmNoise(x / 44, z / 44) * .30 + mmNoise(x / 17, z / 17) * .15;
 }
 
-/* --- colores por altura: de la vaguada al alto --- */
+/* --- colours by height: from the hollow to the top --- */
 const MM_RAMPA = [
   [-9, [46, 62, 58]], [-6, [58, 84, 66]], [-3, [82, 108, 74]],
   [0, [116, 140, 86]], [2.5, [150, 168, 100]], [5, [190, 186, 128]],
@@ -127,7 +127,7 @@ const MM_ZONAS = (typeof ZONES !== 'undefined' ? ZONES : []).map(z=>({
 }));
 const MM_TIERRA = MM_ZONAS.map(z=>[z.g0, z.g1]);
 
-/* --- horneado del mapa: 16 bandas para no congelar el juego --- */
+/* --- map baking: 16 bands so the game does not freeze --- */
 function mmHornear(){
   if(MMB.llamado) return; MMB.llamado = true;
   const alto = new Float32Array(MM_N * MM_N);
@@ -135,10 +135,10 @@ function mmHornear(){
   MMB.img = mmctx.createImageData(MM_N, MM_N);
   const px = MMB.img.data;
   const paso = MM_SPAN / MM_N;
-  const sr = Math.max(2, Math.round(45 / paso));   // radio de relieve, en píxeles
-  let y = 0, fase = 0;                             // 0: alturas · 1: color
+  const sr = Math.max(2, Math.round(45 / paso));   // relief radius, in pixels
+  let y = 0, fase = 0;                             // 0: heights · 1: colour
   const banda = ()=>{
-    if(fase === 0){                                // primero el terreno, para poder leer crestas
+    if(fase === 0){                                // terrain first, so ridges can be read
       const fin = Math.min(MM_N, y + 128);
       for(; y < fin; y++){
         const wz = MM_Z0 + (y + .5) * paso;
@@ -155,21 +155,21 @@ function mmHornear(){
         const wx = MM_X0 + (x + .5) * paso;
         const i2 = y * MM_N + x;
         const hh = alto[i2];
-        // relieve local tomado de la propia rejilla (mismas crestas que el mundo)
+        // local relief taken from the grid itself (same ridges as the world)
         const xa = Math.max(0, x - sr), xb = Math.min(MM_N - 1, x + sr);
         const ya = Math.max(0, y - sr), yb = Math.min(MM_N - 1, y + sr);
         const lap = (4 * hh - alto[y * MM_N + xa] - alto[y * MM_N + xb]
                           - alto[ya * MM_N + x] - alto[yb * MM_N + x]) / 4;
         let c = mmColor(hh);
-        // el mapa usa la MISMA función que el terreno 3D (dominioMezcla), relieve
-        // incluido: las fronteras del mapa y las del mundo no pueden discrepar
+        // the map uses the SAME function as the 3D terrain (dominioMezcla), relief
+        // included: the map borders and the world borders cannot disagree
         let wr = 0, wg = 0, wb = 0, wt = 0;
         if(typeof dominioMezcla === 'function'){
           const dz2 = dominioMezcla(wx, wz, lap);
           const gr0 = .5 + .5 * Math.sin(wx * .21 + dz2[0] * 1.7) * Math.cos(wz * .19 + dz2[0]);
           const gr1 = .5 + .5 * Math.sin(wx * .21 + dz2[1] * 1.7) * Math.cos(wz * .19 + dz2[1]);
           const A = MM_TIERRA[dz2[0]] || MM_TIERRA[0], B = MM_TIERRA[dz2[1]] || MM_TIERRA[0];
-          const mz = .5 + .5 * (dz2[2] * dz2[2] * (3 - 2 * dz2[2]));   // paso suave, sin corte
+          const mz = .5 + .5 * (dz2[2] * dz2[2] * (3 - 2 * dz2[2]));   // smooth step, no cut
           for(let k = 0; k < 3; k++){
             const c0 = A[0][k] + (A[1][k] - A[0][k]) * (gr0 * .8);
             const c1 = B[0][k] + (B[1][k] - B[0][k]) * (gr1 * .8);
@@ -178,8 +178,8 @@ function mmHornear(){
           }
           wt = .92;
         }
-        // textura: grano fino y manchas medianas, como el papel de un mapa
-        const rx = wx * .8 - wz * .6, rz = wx * .6 + wz * .8;   // girado, para que no se vea la rejilla
+        // texture: fine grain and medium blotches, like map paper
+        const rx = wx * .8 - wz * .6, rz = wx * .6 + wz * .8;   // rotated, so the grid is not visible
         const grano = mmNoise(rx / 11, rz / 11);
         const mancha = mmNoise(rx / 26, rz / 26);
         const tex = .955 + .055 * grano + .045 * mancha + (Math.random() - .5) * .05;
@@ -203,7 +203,7 @@ function mmHornear(){
   requestAnimationFrame(banda);
 }
 
-/* --- sombreado del relieve + curvas de nivel cada 2 m --- */
+/* --- relief shading + contour lines every 2 m --- */
 function mmSombra(px, alto){
   const az = 315 * Math.PI / 180, alt = 42 * Math.PI / 180;
   const lx = Math.cos(alt) * Math.cos(az), ly = Math.cos(alt) * Math.sin(az), lz = Math.sin(alt);
@@ -213,7 +213,7 @@ function mmSombra(px, alto){
       const i = y * MM_N + x;
       const dz = (alto[i + MM_N] - alto[i - MM_N]) / (2 * paso);
       const dx = (alto[i + 1] - alto[i - 1]) / (2 * paso);
-      // normal de la superficie
+      // surface normal
       const nx = -dx, ny = -dz, nz = 1;
       const len = Math.hypot(nx, ny, nz) || 1;
       let luz = (nx*lx + ny*ly + nz*lz) / len;
@@ -224,7 +224,7 @@ function mmSombra(px, alto){
   }
 }
 
-/* --- río, ciudades, territorios, castillo y plaza --- */
+/* --- river, towns, territories, castle and plaza --- */
 function mmVectores(){
   const m = MM_N / MM_SPAN;
   const P = (x, z)=> [ (x - MM_X0) * m, (z - MM_Z0) * m ];
@@ -232,7 +232,7 @@ function mmVectores(){
   const g = c.getContext('2d');
   g.putImageData(MMB.img, 0, 0);
 
-  // río: cauce ancho y una línea de agua fina
+  // river: wide channel and a thin water line
   if(typeof RIVER_PTS !== 'undefined'){
     const traza = (w, col)=>{
       g.beginPath();
@@ -243,8 +243,8 @@ function mmVectores(){
     traza(9 * m, 'rgba(96,146,166,.9)');
     traza(2.4 * m, 'rgba(150,196,214,.95)');
   }
-  // territorios de las criaturas
-  // posadas: el recinto amurallado, dibujado como un pueblo y no como un círculo
+  // creature territories
+  // inns: the walled compound, drawn as a village and not as a circle
   INNS.forEach(p=>{
     const q = P(p.x, p.z);
     const r = Math.max(4, 13 * m);
@@ -252,14 +252,14 @@ function mmVectores(){
     g.fillRect(q[0]-r, q[1]-r, r*2, r*2);
     g.strokeStyle = 'rgba(255,226,160,.85)'; g.lineWidth = Math.max(1.2, 1.6*m);
     g.strokeRect(q[0]-r, q[1]-r, r*2, r*2);
-    // tejados: tres manchas de edificios
+    // roofs: three building blobs
     g.fillStyle = 'rgba(60,44,24,.75)';
     const b = Math.max(1.4, 3.4*m);
     g.fillRect(q[0]-r*.55, q[1]-r*.55, b*2, b*2);
     g.fillRect(q[0]+r*.05, q[1]-r*.15, b*2, b*2);
     g.fillRect(q[0]-r*.30, q[1]+r*.30, b*2, b*2);
   });
-  // plaza empedrada: es cuadrada, así que se dibuja cuadrada
+  // cobbled plaza: it is square, so it is drawn square
   if(typeof PLAZA_R !== 'undefined'){
     const q = P(0, 0), r = PLAZA_R * m;
     g.fillStyle = 'rgba(214,206,186,.30)';
@@ -270,7 +270,7 @@ function mmVectores(){
   MMB.contornos = c;
 }
 
-/* --- mantener la vista dentro del mapa horneado --- */
+/* --- keep the view inside the baked map --- */
 function mmClamp(){
   const hw = mm.W / (2 * mm.esc), hh = mm.H / (2 * mm.esc);
   const x0 = MM_X0 + hw, x1 = MM_X0 + MM_SPAN - hw;
@@ -279,8 +279,8 @@ function mmClamp(){
   mm.cz = (z0 > z1) ? MM_Z0 + MM_SPAN/2 : Math.max(z0, Math.min(z1, mm.cz));
 }
 
-/* --- curvas de nivel en pantalla: se dibujan vectoriales, así el zoom no las
-   pixeliza. Se recalculan solo cuando la vista cambia de verdad. --- */
+/* --- on-screen contour lines: drawn as vectors, so zooming does not
+   pixelates. They are recomputed only when the view really changes. --- */
 let curvasCache = null;
 function mmCurvas(g, W, H){
   const ahora = performance.now();
@@ -297,7 +297,7 @@ function mmCurvas(g, W, H){
   cg.setTransform(mm.dpr, 0, 0, mm.dpr, 0, 0);
   cg.lineCap = 'round';
 
-  const S = Math.max(3, Math.round(4 / Math.max(.6, mm.zoom * .5)));   // px entre muestras
+  const S = Math.max(3, Math.round(4 / Math.max(.6, mm.zoom * .5)));   // px between samples
   const nx = Math.ceil((W + S) / S), nz = Math.ceil((H + S) / S);
   const A = new Float32Array(nx * nz);
   const dw = S / mm.esc;
@@ -307,15 +307,15 @@ function mmCurvas(g, W, H){
     for(let i = 0; i < nx; i++) A[j * nx + i] = h(wx0 + i * dw, wz);
   }
   cg.lineWidth = 1;
-  // el intervalo se adapta al zoom: si las curvas quedaran a menos de ~6 px se
-  // amontonan y forman una trama, así que se espacian
+  // the interval adapts to zoom: if the lines fell closer than ~6 px they
+  // pile up into a mesh, so they are spaced out
   const pasoM = Math.max(2, Math.ceil((6 / mm.esc) / 2) * 2);
   const maestraCada = pasoM * 5;
   for(let j = 0; j < nz - 1; j++){
     for(let i = 0; i < nx - 1; i++){
       const a = A[j*nx+i], b = A[j*nx+i+1], c = A[(j+1)*nx+i], d = A[(j+1)*nx+i+1];
       const mn = Math.min(a, b, c, d), mx = Math.max(a, b, c, d);
-      if(mx - mn > 12) continue;                       // demasiado vertical: se omite
+      if(mx - mn > 12) continue;                       // too vertical: skipped
       const x1 = i*S, y1 = j*S, x2 = (i+1)*S, y2 = (j+1)*S;
       for(let L = Math.ceil(mn / pasoM) * pasoM; L <= mx; L += pasoM){
         const pts = [];
@@ -338,12 +338,12 @@ function mmCurvas(g, W, H){
   g.drawImage(cv, 0, 0, W, H);
 }
 
-/* --- proyección mundo -> píxeles del panel --- */
+/* --- world -> panel pixel projection --- */
 function mmA(x, z){
   return [ (x - mm.cx) * mm.esc + mm.W / 2, (z - mm.cz) * mm.esc + mm.H / 2 ];
 }
 function mmEscalaBonita(){
-  const objetivo = mm.esc * 90;                 // ~90 m de referencia
+  const objetivo = mm.esc * 90;                 // ~90 m reference
   const ops = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
   let mejor = ops[0], dif = 1e9;
   ops.forEach(v=>{ const d = Math.abs(v * mm.esc - objetivo); if(d < dif){ dif = d; mejor = v; } });
@@ -367,8 +367,8 @@ function mmDibujar(){
   mmClamp();
 
   if(MMB.listo && MMB.contornos){
-    // el mapa horneado, escalado según el zoom
-    const esc = mm.esc, k = MM_SPAN / MM_N;          // metros por píxel horneado
+    // the baked map, scaled with the zoom
+    const esc = mm.esc, k = MM_SPAN / MM_N;          // metres per baked pixel
     const [ox, oy] = mmA(MM_X0, MM_Z0);
     g.imageSmoothingEnabled = true;
     g.drawImage(MMB.contornos, ox, oy, MM_SPAN * esc, MM_SPAN * esc);
@@ -380,7 +380,7 @@ function mmDibujar(){
 
   if(MMB.listo) mmCurvas(g, W, H);
 
-  // rejilla de 100 m muy tenue cuando se ve cerca
+  // a very faint 100 m grid when zoomed in
   if(mm.esc > .5){
     g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1;
     const paso = 100;
@@ -396,8 +396,8 @@ function mmDibujar(){
     }
   }
 
-  const k = Math.max(.62, Math.min(1, W / 420));      // en el panel pequeño, marcas más finas
-  // posadas
+  const k = Math.max(.62, Math.min(1, W / 420));      // in the small panel, thinner marks
+  // inns
   INNS.forEach(p=>{
     const [x, y] = mmA(p.x, p.z);
     const r = 4.5 * k;
@@ -406,7 +406,7 @@ function mmDibujar(){
     g.fillStyle = (p.zone === 0 && G.lvl < 5) ? 'rgba(255,212,121,.35)' : '#ffd479';
     g.fill(); g.strokeStyle = 'rgba(60,40,10,.85)'; g.lineWidth = 1; g.stroke();
   });
-  // la posada bajo el cursor se remarca
+  // the inn under the cursor is highlighted
   if(typeof mm.hoverInn === 'number' && mm.hoverInn >= 0 && INNS[mm.hoverInn]){
     const p2 = INNS[mm.hoverInn];
     const [x, y] = mmA(p2.x, p2.z);
@@ -414,14 +414,14 @@ function mmDibujar(){
     g.strokeStyle = 'rgba(255,212,121,.95)'; g.lineWidth = 1.6;
     g.stroke();
   }
-  // castillo
+  // castle
   {
     const [x, y] = mmA(0, 0);
     const r = 4 * k;
     g.fillStyle = '#efe9d8'; g.fillRect(x-r, y-r, r*2, r*2);
     g.strokeStyle = '#6d6350'; g.lineWidth = 1; g.strokeRect(x-r, y-r, r*2, r*2);
   }
-  // territorios de las criaturas: solo cuando hay zoom para leerlos
+  // creature territories: only when there is zoom to read them
   if(mm.esc > .62 && typeof TERRITORIOS !== 'undefined'){
     Object.keys(TERRITORIOS).forEach(dom=>{
       TERRITORIOS[dom].forEach(t=>{
@@ -437,14 +437,14 @@ function mmDibujar(){
     });
   }
 
-  // criaturas cargadas
+  // loaded creatures
   if(jugando) mobs.forEach(m=>{
     if(m.dead || !m.g.parent) return;
     const [x, y] = mmA(m.g.position.x, m.g.position.z);
     if(x < -8 || y < -8 || x > W+8 || y > H+8) return;
     const rr = (m.boss ? 4.6 : 3.1) * k;
     g.beginPath(); g.arc(x, y, rr, 0, Math.PI*2);
-    g.fillStyle = '#e5342a';                       // todos los enemigos, en rojo
+    g.fillStyle = '#e5342a';                       // all enemies, in red
     g.fill();
     const anillo = m.aggro ? Math.min(1, mm.esc * 1.4) : 0;
     g.beginPath(); g.arc(x, y, rr + 2.2 * k + anillo * 2, 0, Math.PI*2);
@@ -452,7 +452,7 @@ function mmDibujar(){
     g.lineWidth = 1.2 * k + (m.boss ? .8 : 0);
     g.stroke();
   });
-  // otros jugadores
+  // other players
   for(const [rid, pl] of remotos){
     if(!pl || !pl.pos) continue;
     const [x, y] = mmA(pl.pos.x, pl.pos.z);
@@ -460,10 +460,10 @@ function mmDibujar(){
     g.fillStyle = '#8fd6ff'; g.fill();
     g.strokeStyle = 'rgba(10,20,30,.85)'; g.lineWidth = 1; g.stroke();
   }
-  // yo: flecha hacia donde miro
+  // me: arrow towards where I look
   {
     const [x, y] = mmA(me.pos.x, me.pos.z);
-    const ang = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));   // rumbo de cámara
+    const ang = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));   // camera heading
     g.beginPath(); g.arc(x, y, 5.5 * k, 0, Math.PI*2);
     g.fillStyle = 'rgba(255,255,255,.22)'; g.fill();
     g.save(); g.translate(x, y); g.rotate(ang);
@@ -474,12 +474,12 @@ function mmDibujar(){
     g.restore();
   }
 
-  // rosa de los vientos y escala
+  // compass rose and scale
   g.fillStyle = 'rgba(240,236,220,.92)'; g.font = 'bold 11px monospace';
   g.textAlign = 'center'; g.fillText('N', W / 2, 17);
   g.beginPath(); g.moveTo(W/2, 21); g.lineTo(W/2, 31); g.strokeStyle = 'rgba(240,236,220,.55)';
   g.lineWidth = 1; g.stroke();
-  if(W >= 300){                     // la barra de escala no cabe en el panel pequeño
+  if(W >= 300){                     // the scale bar does not fit in the small panel
     const esc = mmEscalaBonita(), ancho = esc * mm.esc;
     const bx = Math.round(W * .17), by = Math.round(H * .79);
     g.strokeStyle = 'rgba(240,236,220,.85)'; g.lineWidth = 2;
@@ -490,16 +490,16 @@ function mmDibujar(){
     g.fillText(esc + ' m', bx + 2, by - 6);
   }
 
-  // el dominio bajo el cursor se ilumina y dice cómo se llama
+  // the domain under the cursor lights up and tells its name
   if(typeof mm.hoverZona === 'number' && mm.hoverZona >= 0 && mm.hover){
-    // se ilumina la región entera tal y como es, no un círculo alrededor del centro
+    // the whole region lights up as it is, not a circle around the centre
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(mmMascara(mm.hoverZona, W, H), 0, 0, W, H);
 
   }
 
-  // etiquetas: solo en la vista grande, si no se amontonan
+  // labels: only in the big view, otherwise they pile up
   if(mini.classList.contains('big')){
     g.textAlign = 'center';
     const puestos = [];
@@ -520,7 +520,7 @@ function mmDibujar(){
       if(borde){ g.strokeStyle = borde; g.lineWidth = 1; g.strokeText(txt, x, y); }
       return true;
     };
-    // y luego las posadas, solo cuando hay sitio (a vista completa no caben)
+    // and then the inns, only when there is room (at full view they do not fit)
     if(mm.esc > .44) INNS.forEach(p=>{
       const [x, y] = mmA(p.x, p.z);
       if(x < -60 || y < -20 || x > W+60 || y > H+20) return;
@@ -531,7 +531,7 @@ function mmDibujar(){
 
   g.restore();
 
-  // pie: zona y pista de controles
+  // footer: zone and controls hint
   const zn = (typeof zonaAt === 'function') ? zonaAt(me.pos.x, me.pos.z) : null;
   mmPie.textContent = mini.classList.contains('big')
     ? 'rueda · arrastra · M'
@@ -547,7 +547,7 @@ function mmLeyendaPos(){
   mmLey.style.top = Math.round(r.bottom + 6) + 'px';
   mmLey.style.left = Math.round(r.left + r.width / 2) + 'px';
 }
-/* un solo renglón, pegado al mapa y solo mientras señalas una zona */
+/* a single line, glued to the map and only while you point at a zone */
 function mmLeyendaMarca(){
   let clave = null, txt = null;
   if(typeof mm.hoverInn === 'number' && mm.hoverInn >= 0 && INNS[mm.hoverInn]){
@@ -572,7 +572,7 @@ function mmLeyendaMarca(){
 
 try { window.__dbg.mm = mm; window.__dbg.zonas = { idx: dominioIdx, mezcla: dominioMezcla, ZONES }; window.__dbg.inns = INNS; } catch(e) {}
 
-/* --- máscara de una región: píxeles que de verdad pertenecen a ese dominio --- */
+/* --- mask of a region: pixels that really belong to that domain --- */
 let mascCache = null;
 function mmMascara(idx, W, H){
   const N = 288;
@@ -588,8 +588,8 @@ function mmMascara(idx, W, H){
     for(let x = 0; x < N; x++){
       const wx = mm.cx + (x / (N - 1) - .5) * anchoW;
       const o = (y * N + x) * 4;
-      // alfa suave: la propia franja de mezcla del dominio hace de degradado,
-      // así el borde del resaltado no tiene escalones
+      // soft alpha: the domain blend band itself acts as the gradient,
+      // so the highlight edge has no steps
       let dentro = 0;
       if(typeof dominioMezcla === 'function'){
         const m = dominioMezcla(wx, wz);
@@ -606,7 +606,7 @@ function mmMascara(idx, W, H){
   return cv;
 }
 
-/* --- qué dominio hay bajo el cursor --- */
+/* --- which domain is under the cursor --- */
 function mmZonaEn(x, z){
   return (typeof dominioIdx === 'function') ? dominioIdx(x, z) : -1;
 }
@@ -618,7 +618,7 @@ mini.addEventListener('pointermove', e=>{
   const wx2 = mm.cx + (px2 - r.width/2) / mm.esc;
   const wz2 = mm.cz + (py2 - r.height/2) / mm.esc;
   mm.hoverZona = mmZonaEn(wx2, wz2);
-  // ¿hay una posada justo debajo del dedo? (umbral en metros, pero nunca menor de 9 px)
+  // is there an inn right under the finger? (threshold in metres, but never under 9 px)
   const radio = Math.max(12, 9 / mm.esc);
   mm.hoverInn = -1;
   let bd = 1e9;
@@ -629,7 +629,7 @@ mini.addEventListener('pointermove', e=>{
 });
 mini.addEventListener('pointerleave', ()=>{ mm.hover = null; mm.hoverZona = -1; mm.hoverInn = -1; });
 
-/* --- controles --- */
+/* --- controls --- */
 mmMedir();
 addEventListener('resize', ()=>{ mmMedir(); });
 new ResizeObserver(()=>{ const w = mini.getBoundingClientRect().width;
@@ -644,7 +644,7 @@ mini.addEventListener('wheel', e=>{
   mm.zoom = Math.max(1, Math.min(zmax, mm.zoom * (e.deltaY < 0 ? 1.18 : 1/1.18)));
   mm.esc = mm.escMin * mm.zoom;
   if(typeof mmLeyendaPos === 'function') mmLeyendaPos();
-  // el punto bajo el cursor se queda quieto
+  // the point under the cursor stays still
   if(mm.esc > mm.escMin * 1.001){
     mm.cx += -mx / antes + mx / mm.esc;
     mm.cz += -my / antes + my / mm.esc;
@@ -683,7 +683,7 @@ addEventListener('keydown', e=>{
 });
 """
 
-FRAME_VIEJO = """  // minimapa: todo el mapa, siempre
+FRAME_VIEJO = """  // minimap: the whole map, always
   players.forEach((pl,i)=> mmAt(dots[i], pl.pos.x, pl.pos.z));
   mmAt(castleDot, 0, 0);
   INNS.forEach((p,i)=>{
@@ -696,7 +696,7 @@ FRAME_VIEJO = """  // minimapa: todo el mapa, siempre
     m.mm.style.display = (m.g.parent && !m.dead) ? 'block' : 'none';
   })"""
 
-FRAME_NUEVO = """  // minimapa de relieve
+FRAME_NUEVO = """  // relief minimap
   mmDibujar();"""
 
 

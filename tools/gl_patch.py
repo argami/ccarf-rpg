@@ -6,7 +6,7 @@ and the module waits on a promise that never resolves, so it stops building
 the world."""
 
 CSS = r"""
-/* ---------- aviso: sin WebGL no hay 3D ---------- */
+/* ---------- warning: no WebGL, no 3D ---------- */
 #noGL{
   position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center;
   padding:24px; background:radial-gradient(120% 90% at 50% 0%,#141c26,#0a0d12 70%)
@@ -33,7 +33,7 @@ CSS = r"""
 """
 
 JS = r"""
-// ---------- WebGL: si no hay, se dice en vez de romperse ----------
+// ---------- WebGL: if missing, say so instead of breaking ----------
 function puedeWebGL(){
   try{
     const c = document.createElement('canvas');

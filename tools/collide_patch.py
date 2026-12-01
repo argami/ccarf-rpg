@@ -2,10 +2,10 @@
 # ---------------- world collisions ----------------
 # Nothing in the scenery can be walked through: trees, cacti, rocks, the castle
 # and the inns. The river already had its rule (you only cross it by the bridge).
-COLS_HTML = r"""// ---------------- colisiones ----------------
-// círculos (árboles, rocas, castillo) y cajas orientadas (posadas)
+COLS_HTML = r"""// ---------------- collisions ----------------
+// circles (trees, rocks, castle) and oriented boxes (inns)
 const COLS = [], COLS_BOX = [], COLS_GRID = new Map();
-const CGRID = 18, PR_R = 0.42;              // lado de celda y radio del cuerpo
+const CGRID = 18, PR_R = 0.42;              // cell side and body radius
 function cKey(i,j){ return i + ',' + j; }
 function addCol(x, z, r){
   const c = {x, z, r}; COLS.push(c);
@@ -31,13 +31,13 @@ function colisiona(x, z){
   }
   for(let k=0;k<COLS_BOX.length;k++){
     const o = COLS_BOX[k], dx = x-o.x, dz = z-o.z;
-    const lx =  dx*o.c + dz*o.s;            // a espacio de la posada
+    const lx =  dx*o.c + dz*o.s;            // to the inn grounds
     const lz = -dx*o.s + dz*o.c;
     if(Math.abs(lx) < o.hw + PR_R && Math.abs(lz) < o.hd + PR_R) return true;
   }
   return false;
 }
-// el decorado bajo (hierba, setas) se pisa; lo demás bloquea
+// low scenery (grass, mushrooms) can be walked on; the rest blocks
 function registrarInstancias(){
   const mat = new THREE.Matrix4(), v = new THREE.Vector3(),
         q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -58,29 +58,29 @@ function registrarInstancias(){
 """
 
 INY_MOD = ("function construirMundo(){", COLS_HTML + "\nfunction construirMundo(){")
-INY_TRAVES = ("// criaturas: guardianes de dominio (se instancian tras cargar el modelo)\n\n}",
-              "// criaturas: guardianes de dominio (se instancian tras cargar el modelo)\n"
+INY_TRAVES = ("// creatures: domain guardians (instantiated after loading the model)\n\n}",
+              "// creatures: domain guardians (instantiated after loading the model)\n"
               "registrarInstancias();\n}")
 INY_POSADAS = ("    g.rotation.y = Math.atan2(-p.x, -p.z);\n    scene.add(g);",
                "    g.rotation.y = Math.atan2(-p.x, -p.z);\n"
-               "    addBox(p.x, p.z, g.rotation.y, 2.9, 2.3);   // la casa no se atraviesa\n"
+               "    addBox(p.x, p.z, g.rotation.y, 2.9, 2.3);   // the house cannot be walked through\n"
                "    scene.add(g);")
 INY_CASTILLO = ("  const y0 = h(CASTILLO.x, CASTILLO.z) + .1;",
-                "  addCol(CASTILLO.x, CASTILLO.z, 18.7);       // la muralla no se atraviesa\n"
+                "  addCol(CASTILLO.x, CASTILLO.z, 18.7);       // the wall cannot be walked through\n"
                 "  const y0 = h(CASTILLO.x, CASTILLO.z) + .1;")
 MOV_OLD = """      const px0 = me.pos.x, pz0 = me.pos.z;
       me.pos.addScaledVector(v, sp*dt);
-      // el cauce es profundo: no se cruza salvo por el puente
+      // the channel is deep: you cannot cross except by the bridge
       if(cauce(me.pos.x, me.pos.z) > 1.8 && !enPuente(me.pos.x, me.pos.z)){
         me.pos.x = px0; me.pos.z = pz0;
       }"""
 MOV_NEW = """      const px0 = me.pos.x, pz0 = me.pos.z;
-      // el decorado es sólido; el río se puede vadear
+      // the scenery is solid; the river can be waded
       const muro = (x,z)=> colisiona(x,z);
       const nx = px0 + v.x*sp*dt, nz = pz0 + v.z*sp*dt;
-      if(muro(px0,pz0)){ me.pos.x = nx; me.pos.z = nz; }   // si ya estaba dentro, que pueda salir
+      if(muro(px0,pz0)){ me.pos.x = nx; me.pos.z = nz; }   // if it was already inside, let it out
       else if(!muro(nx,nz)){ me.pos.x = nx; me.pos.z = nz; }
-      else if(!muro(nx,pz0)){ me.pos.x = nx; }             // deslizar a lo largo de la pared
+      else if(!muro(nx,pz0)){ me.pos.x = nx; }             // slide along the wall
       else if(!muro(px0,nz)){ me.pos.z = nz; }"""
 
 DBG_OLD = "window.__dbg = { me, cam, scene, mobs: (typeof mobs!=='undefined'?mobs:[]), bots };"

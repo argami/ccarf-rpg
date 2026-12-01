@@ -1,7 +1,7 @@
 """Top-left HUD: level in a circle, name, claudes with an icon and the code on
 the right. Monsters are no longer called coins."""
 
-CSS = """  /* ---------- HUD: nivel, nombre, claudes ---------- */
+CSS = """  /* ---------- HUD: level, name, claudes ---------- */
   #hud .top{display:flex;align-items:center;gap:9px;margin-bottom:2px}
   #hud .lvl{width:23px;height:23px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;
             font-size:11px;line-height:1;color:#f6e2ac;border:1px solid rgba(212,172,86,.9);

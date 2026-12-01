@@ -20,15 +20,15 @@ def apply(out):
 
 
 def _montanas(out):
-    viejo = """// montañas
+    viejo = """// mountains
 const mtnM = new THREE.MeshStandardMaterial({color:'#8d99a4', roughness:1, flatShading:true});
 for(let i=0;i<16;i++){
   const a=i/16*Math.PI*2+.2, r=430+(i%3)*45;
   const m = new THREE.Mesh(new THREE.ConeGeometry(110+(i%4)*30, 95+(i%5)*40, 5), mtnM);
   m.position.set(Math.cos(a)*r, 14, Math.sin(a)*r); m.rotation.y=a; scene.add(m);
 }"""
-    nuevo = """// montañas: anillo de frontera a 700-780 m (antes 430-520, encima de los dominios)
-// y base sólida: los conos no se atraviesan
+    nuevo = """// mountains: border ring at 700-780 m (before 430-520, on top of the domains)
+// and a solid base: the cones cannot be walked through
 const mtnM = new THREE.MeshStandardMaterial({color:'#8d99a4', roughness:1, flatShading:true});
 for(let i=0;i<16;i++){
   const a=i/16*Math.PI*2+.2, r=700+(i%3)*40;
@@ -46,10 +46,10 @@ for(let i=0;i<16;i++){
 def _territorios(out):
     ancla = "function planZona(z){"
     assert ancla in out, "ancla planZona"
-    cabecera = """// ---------------- territorios: una celda por criatura ----------------
-// [id, nombre, boss, x, z, polígono] horneados desde tools/make_map.py
+    cabecera = """// ---------------- territories: one cell per creature ----------------
+// [id, name, boss, x, z, polygon] baked from tools/make_map.py
 const TERRITORIOS = """ + TERRITORIOS.strip() + """;
-const TOWN_R = 30;                       // radio de la ciudad-refugio de cada posada
+const TOWN_R = 30;                       // radius of the refuge town around each inn
 const enPoligono = (x, z, poly) => {
   let c = false;
   for(let i=0, n=poly.length; i<n; i++){
@@ -139,9 +139,9 @@ def _crear_mob(out):
         if(self.el) self.el.style.display = 'none';
         if(self.efimero && self.terrLine){ scene.remove(self.terrLine); self.terrLine = null; }
       }, 1400);
-      // 90 s para volver, y siempre lejos de donde está el jugador
+      // 90 s to come back, and always away from where the player is
       setTimeout(()=>{
-        if(self.efimero){                      // los de encuentro no vuelven
+        if(self.efimero){                      // encounter ones do not come back
           scene.remove(self.g);
           const ix = mobs.indexOf(self);
           if(ix >= 0) mobs.splice(ix, 1);
@@ -174,14 +174,14 @@ def _crear_mob(out):
 
 
 def _bucle(out):
-    viejo = """  // criaturas: flotan y giran
+    viejo = """  // creatures: they float and turn
   const AGGRO = 12, LEASH = 24, ALCANCE = 3.1;"""
-    nuevo = """  // criaturas: flotan y giran
+    nuevo = """  // creatures: they float and turn
   const AGGRO = 14, AGGRO_JEFE = 20, ALCANCE = 3.1, PIERDE = 40;"""
     assert viejo in out, "ancla constantes aggro"
     out = out.replace(viejo, nuevo, 1)
 
-    viejo_w = """  // paseo de las criaturas de la zona: vagan dentro de su bioma
+    viejo_w = """  // zone creature roaming: they wander inside their biome
   function wanderMob(m, dt){
     m.wanderT -= dt;
     if(m.wanderT <= 0){
@@ -200,12 +200,12 @@ def _bucle(out):
     m.pos.x += dx/d*sp*dt; m.pos.z += dz/d*sp*dt;
     m.g.position.set(m.pos.x, h(m.pos.x, m.pos.z), m.pos.z);
     m.g.rotation.y = turnTo(m.g.rotation.y, Math.atan2(dx, dz), dt, 3.4);
-    // si el paseo lo ha sacado del círculo, vuelve a casa
+    // if roaming took it out of the circle, it goes back home
     const ox = m.pos.x - m.terr.x, oz = m.pos.z - m.terr.z;
     if(Math.hypot(ox, oz) > m.terr.r) m.target = {x: m.terr.x, z: m.terr.z};
     setAct(m, 'Walk');
   }"""
-    nuevo_w = """  // paseo: recorre toda su celda, nunca se queda quieto (pausa máxima 2 s)
+    nuevo_w = """  // roaming: it covers its whole cell, never standing still (max pause 2 s)
   function wanderMob(m, dt){
     m.wanderT -= dt;
     if(!m.target){
@@ -224,8 +224,8 @@ def _bucle(out):
     if(m.poly && !enPoligono(m.pos.x, m.pos.z, m.poly)){ m.target = null; m.wanderT = .2; }
     setAct(m, 'Walk');
   }
-  // encuentros: si no hay otro jugador cerca, el mundo te busca pelea
-  // el estado vive fuera del fotograma: un let aquí se reiniciaría 60 veces por segundo
+  // encounters: if no other player is near, the world picks a fight with you
+  // the state lives outside the frame: a let here would reset 60 times a second
   const E = (window.__enc = window.__enc || {
     dist: 0, meta: 120 + Math.random()*80, cool: 10, x: me.pos.x, z: me.pos.z });
   E.x = me.pos.x; E.z = me.pos.z;
@@ -248,7 +248,7 @@ def _bucle(out):
   function aparecerEncuentro(){
     const zona = zoneAt(me.pos.x, me.pos.z);
     if(!zona) return;
-    // solo especies con el modelo ya cargado, o crearMob no puede instanciarla
+    // only species whose model is already loaded, or crearMob cannot instantiate it
     const listo = m => !m.dead && m.poly && MON_GLTF[m.id];
     const enCelda = mobs.filter(m => listo(m) && enPoligono(me.pos.x, me.pos.z, m.poly));
     const base = enCelda.length ? enCelda[Math.floor(Math.random()*enCelda.length)]
@@ -262,12 +262,12 @@ def _bucle(out):
       if(dd > 18 && dd < 26) spot = p;
       else if(!cercano && dd > 12 && dd < 34) cercano = p;
     }
-    if(!spot) spot = cercano;                 // sin sitio ideal, el primero razonable
+    if(!spot) spot = cercano;                 // no ideal spot, the first reasonable one
     if(!spot) return;
     const antes = mobs.length;
     crearMob({zone: base.zone, id: base.id, boss: false, x: spot.x, z: spot.z,
               h: base.talla, poly: base.poly, sinLinea: true});
-    if(mobs.length === antes) return;          // no se pudo crear: mejor nada que un fantasma
+    if(mobs.length === antes) return;          // could not be created: better nothing than a ghost
     const nuevo = mobs[mobs.length-1];
     nuevo.efimero = true; nuevo.aggro = true; nuevo.cool = 0;
     toast2('algo se mueve entre la maleza');
@@ -291,7 +291,7 @@ def _bucle(out):
     if(m.dead || G.inDuel || G.dead){ m.aggro = false; return; }
     if(!m.boss){ wanderMob(m, dt); return; }
 
-    // se enfada si te acercas, y ataca al alcanzarte
+    // it gets angry if you come close, and attacks when it reaches you
     if(!m.aggro && dist < AGGRO && m.cool <= 0) m.aggro = true;
     if(m.aggro && dist > LEASH){ m.aggro = false; m.cool = 4; }
 
@@ -325,7 +325,7 @@ def _bucle(out):
 
     if(m.dead || G.inDuel || G.dead){ m.aggro = false; return; }
 
-    // la ciudad es refugio: ni aggro ni persecución
+    // the town is a refuge: no aggro, no chasing
     if(enCiudad(me.pos.x, me.pos.z)){ m.aggro = false; wanderMob(m, dt); return; }
 
     const radio = m.boss ? AGGRO_JEFE : AGGRO;
@@ -338,7 +338,7 @@ def _bucle(out):
       const vx = dx/dist, vz = dz/dist, paso = (m.boss ? 3.1 : 2.4) * dt;
       const nx = m.pos.x + vx*paso, nz = m.pos.z + vz*paso;
       if(m.poly && !enPoligono(nx, nz, m.poly)){
-        // no sale de su territorio: se rinde y vuelve a pasear
+        // it does not leave its territory: it gives up and strolls again
         m.aggro = false; m.cool = 6; m.target = null;
         return;
       }
@@ -363,20 +363,20 @@ def _terminar(out):
     nuevo = """    else {
       if(d.foe && !d.foe.beaten){ d.foe.beaten = true; darExp(12); }
       G.coins += 2;
-      if(d.foe && d.foe.die) d.foe.die();       // la criatura muere y tarda en volver
+      if(d.foe && d.foe.die) d.foe.die();       // the creature dies and takes a while to return
     }"""
     assert viejo in out, "ancla premio"
     return out.replace(viejo, nuevo, 1)
 
 
 def _debug(out):
-    viejo = "syncHUD();\n// ganchos de captura"
+    viejo = "syncHUD();\n// capture hooks"
     nuevo = """syncHUD();
 try {
   window.__dbg.mundo = { enCiudad, enPoligono, puntoLibre, TERRITORIOS, TOWN_R };
   window.__dbg.duelo = { get D(){ return D; }, responder, terminar };
 } catch(e) {}
-// ganchos de captura"""
+// capture hooks"""
     assert viejo in out, "ancla debug"
     return out.replace(viejo, nuevo, 1)
 
@@ -389,7 +389,7 @@ def _plaza(out):
     viejo_ciudad = "const enCiudad = (x, z) => INNS.some(p => Math.hypot(p.x-x, p.z-z) < TOWN_R);"
     nuevo_ciudad = ("const enCiudad = (x, z) =>\n"
                     "  INNS.some(p => Math.hypot(p.x-x, p.z-z) < TOWN_R) ||\n"
-                    "  Math.hypot(x, z) < PLAZA_R + 10;      // la plaza también es refugio")
+                    "  Math.hypot(x, z) < PLAZA_R + 10;      // the plaza is a refuge too")
     assert viejo_ciudad in out, "ancla enCiudad"
     out = out.replace(viejo_ciudad, nuevo_ciudad, 1)
     assert viejo_inn not in out, "the plaza inn is still there"
