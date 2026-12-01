@@ -35,7 +35,7 @@ LIMITS = {
 def read_glb(path):
     data = open(path, "rb").read()
     magic, version, total = struct.unpack("<III", data[:12])
-    assert magic == 0x46546C67, "no es un GLB"
+    assert magic == 0x46546C67, "not a GLB"
     off, chunks = 12, {}
     while off < total:
         clen, ctype = struct.unpack("<II", data[off : off + 8])

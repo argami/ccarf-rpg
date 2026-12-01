@@ -39,7 +39,7 @@ for(let i=0;i<16;i++){
   addCol(bx, bz, R*0.92);
   addCol(bx, bz, R*0.62);
 }"""
-    assert viejo in out, "ancla montañas"
+    assert viejo in out, "mountains anchor"
     return out.replace(viejo, nuevo, 1)
 
 
@@ -392,7 +392,7 @@ def _plaza(out):
                     "  Math.hypot(x, z) < PLAZA_R + 10;      // la plaza también es refugio")
     assert viejo_ciudad in out, "ancla enCiudad"
     out = out.replace(viejo_ciudad, nuevo_ciudad, 1)
-    assert viejo_inn not in out, "la posada de la plaza sigue ahí"
+    assert viejo_inn not in out, "the plaza inn is still there"
     return out
 
 

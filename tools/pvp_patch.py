@@ -192,7 +192,7 @@ def _tecla(out):
 def _tick(out):
     viejo = "  if(G.inDuel) tickDuelo(dt);"
     nuevo = "  if(G.inDuel) tickDuelo(dt);\n  pvpTick(dt);"
-    assert viejo in out, "ancla tick del duelo"
+    assert viejo in out, "duel tick anchor"
     return out.replace(viejo, nuevo, 1)
 
 

@@ -151,7 +151,7 @@ def _giro(out):
 
 
 def _toast(out):
-    assert OLD_TOAST in out, "agro: aviso de la criatura no encontrado"
+    assert OLD_TOAST in out, "aggro: creature warning not found"
     return out.replace(OLD_TOAST, NEW_TOAST, 1)
 
 
@@ -172,7 +172,7 @@ NEW_BOTON = """  // sólo la ficha de otro jugador lleva botón: en la de una cr
 
 
 def _boton(out):
-    assert OLD_BOTON in out, "agro: boton de la ficha no encontrado"
+    assert OLD_BOTON in out, "aggro: sheet button not found"
     return out.replace(OLD_BOTON, NEW_BOTON, 1)
 
 
@@ -202,7 +202,7 @@ def apply(out):
     out = out.replace("</style>", CSS + "</style>", 1)
 
     # per-frame warning, next to the rest of the HUD
-    assert "  campoAvisoNivel();\n" in out, "agro: ancla del HUD no encontrada"
+    assert "  campoAvisoNivel();\n" in out, "aggro: HUD anchor not found"
     out = out.replace("  campoAvisoNivel();\n",
                       "  campoAvisoNivel();\n  vigiaTick();\n", 1)
     out = _boton(out)

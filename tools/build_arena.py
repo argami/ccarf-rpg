@@ -20,7 +20,7 @@ UM = os.path.join(ROOT, "assets/quaternius/um_opt")
 
 NAME_OF = json.load(open(os.path.join(UM_SRC, "names.json")))
 
-# --- reparto: cada zona es una familia cerrada de criaturas -----------------
+# --- split: every zone is a closed family of creatures ----------------------
 ZONES = [
     dict(id=1, dom="AGENTES", biome="pradera", cx=0, cz=300, r=165,
          ground=("#7d9c55", "#95ae65"), accent="#7fa85c",
@@ -106,14 +106,14 @@ def main():
     src = open(HTML + ".bak", encoding="utf-8").read()
     out = src
 
-    # 1) MOB_DEF -> generado a partir de las zonas
+    # 1) MOB_DEF -> generated from the zones
     old_def = re.search(r"const MOB_DEF = \[.*?\];\n", out, re.S).group(0)
     out = out.replace(old_def, "const MOB_DEF = [];\n")
     anchor = "const SIZE = 600, SEG = 130;\n"
     assert anchor in out
     out = out.replace(anchor, "const SIZE = 2000, SEG = 240;\n" + js_zone_block(), 1)
 
-    # 2) MON_SRC (5 modelos) -> catálogo completo de las zonas
+    # 2) MON_SRC (5 models) -> full catalogue of the zones
     old_src = re.search(r"const MON_SRC = \{.*?\};\n", out, re.S).group(0)
     out = out.replace(old_src, js_model_block())
 
@@ -123,7 +123,7 @@ def main():
         assert old in out, "no encontrado: " + old[:70]
         out = out.replace(old, new, count)
 
-    # colores por bioma en el terreno
+    # per-biome colours on the terrain
     swap(
         """const cSand = new THREE.Color('#ded0a8'), cDry = new THREE.Color('#c8b586'), cMoss = new THREE.Color('#8f9c72');""",
         """const cSand = new THREE.Color('#ded0a8'), cDry = new THREE.Color('#c8b586'), cMoss = new THREE.Color('#8f9c72');
@@ -166,7 +166,7 @@ function zoneAt(x, zz){
   });""",
     )
 
-    # 4) vegetación: cada bioma con su flora, nada de árboles sueltos
+    # 4) vegetation: every biome keeps its own flora, no stray trees
     old_props = re.search(
         r"const trunkG = new THREE\.CylinderGeometry.*?scene\.add\(rocks\);\n", out, re.S
     ).group(0)
@@ -305,7 +305,7 @@ rocks.instanceColor.needsUpdate = true;
 """
     out = out.replace(old_props, new_props)
 
-    # 4b) movimiento libre de las criaturas que no son guardianas
+    # 4b) free movement for creatures that are not guardians
     swap(
         """  function setAct(m, name){
     if(m.curAct === name || !m.acts[name]) return;
@@ -344,7 +344,7 @@ rocks.instanceColor.needsUpdate = true;
   }""",
     )
 
-    # 4c) bucle: separar guardianas del resto
+    # 4c) loop: keep the guardians apart from the rest
     swap(
         """  mobs.forEach(m=>{
     m.mixer.update(dt);
@@ -391,7 +391,7 @@ rocks.instanceColor.needsUpdate = true;
   });""",
     )
 
-    # 4d) HUD: nombre de la zona bajo los pies
+    # 4d) HUD: name of the zone under your feet
     swap(
         """const toast = document.getElementById('toast');""",
         """const toast = document.getElementById('toast');
@@ -415,7 +415,7 @@ let znHud = 0;""",
   cam.updateMatrixWorld();""",
     )
 
-    # 4e) teletransporte para capturas: ?at=x,z
+    # 4e) teleport for screenshots: ?at=x,z
     swap(
         """const me = spawn('tú', '#c86a52', 0, 6, true);""",
         """const AT = (QS.get('at')||'').split(',').map(Number);
@@ -439,7 +439,7 @@ ultimaPosada = POSADA_INICIAL;""",
       me.speed = sp;""",
     )
 
-    # 5) el bloque de monstruos completo
+    # 5) the whole creatures block
     start = out.index("const MON_GLTF = {};")
     end = out.index("const players = [];")
     new_mobs = """const MON_GLTF = {};
@@ -604,7 +604,7 @@ async function cargarMonstruos(){
     out = language_patch.apply(out)
     out = loading_patch.apply(out)
 
-    # sello del build: dice en la propia pagina que version esta sirviendo la web
+    # build stamp: the page itself says which version the site is serving
     import datetime
     sello = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     out = out.replace('<meta charset="utf-8">',

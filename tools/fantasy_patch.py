@@ -36,15 +36,15 @@ ALT_NEW = "  me.root.scale.setScalar(k * (me.root.userData.escalaBase || 1));"
 
 
 def apply(s: str) -> str:
-    assert DATA_OLD in s, "no encuentro la constante DATA"
+    assert DATA_OLD in s, "DATA constant not found"
     s = s.replace(DATA_OLD, DATA_NEW, 1)
 
-    assert CLIPS_OLD in s, "no encuentro el mapa de clips"
+    assert CLIPS_OLD in s, "clip map not found"
     s = s.replace(CLIPS_OLD, CLIPS_NEW, 1)
 
-    assert SCALE_OLD in s, "no encuentro el clonado del humanoide"
+    assert SCALE_OLD in s, "humanoid cloning not found"
     s = s.replace(SCALE_OLD, SCALE_NEW, 1)
 
-    assert ALT_OLD in s, "no encuentro el ajuste de altura del avatar"
+    assert ALT_OLD in s, "avatar height adjustment not found"
     s = s.replace(ALT_OLD, ALT_NEW, 1)
     return s

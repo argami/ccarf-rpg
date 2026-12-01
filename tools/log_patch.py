@@ -98,7 +98,7 @@ def apply(s: str) -> str:
     target.x + Math.sin(eRetrato ? camYaw : camYaw) * cp * dist,
     target.y + Math.sin(eRetrato ? 0.04 : camPitch) * dist + (eRetrato ? 0.55 : 0.9),
     target.z + Math.cos(eRetrato ? camYaw : camYaw) * cp * dist);"""
-    assert old_cam in s, "no encuentro el bloque de cámara"
+    assert old_cam in s, "camera block not found"
     s = s.replace(old_cam, new_cam, 1)
 
     # 4) the plinth exists from the start; on entry it is removed and the world rises
@@ -126,7 +126,7 @@ def apply(s: str) -> str:
     } catch (e) {}
   } else if (cam.view && cam.view.enabled) cam.clearViewOffset();
   cam.position.copy(camPos); cam.lookAt(camLook);'''
-    assert old_render in s, "no encuentro el render de cámara"
+    assert old_render in s, "camera render not found"
     s = s.replace(old_render, new_render, 1)
 
     # 6) during creation nothing in the world updates: no mobs, no bots, no duels

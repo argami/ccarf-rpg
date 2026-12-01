@@ -53,10 +53,10 @@ def apply(s: str) -> str:
 
     def swap(old, new, name):
         nonlocal out
-        assert old in out, "no_bots: no encontrado " + name
+        assert old in out, "no_bots: not found " + name
         out = out.replace(old, new, 1)
 
-    swap(BOTS_OLD, BOTS_NEW, "creación de bots")
-    swap(LOOP_OLD, LOOP_NEW, "bucle de bots")
-    swap(PVP_OLD, PVP_NEW, "gancho de duelo pvp")
+    swap(BOTS_OLD, BOTS_NEW, "bot creation")
+    swap(LOOP_OLD, LOOP_NEW, "bot loop")
+    swap(PVP_OLD, PVP_NEW, "pvp duel hook")
     return out

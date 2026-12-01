@@ -359,7 +359,7 @@ addEventListener('keydown', e=>{
 
     # the heading is applied with the offset everywhere
     n = out.count("me.root.rotation.y = me.heading;")
-    assert n >= 2, "save: no encuentro las asignaciones de rumbo (%d)" % n
+    assert n >= 2, "save: heading assignments not found (%d)" % n
     out = out.replace("me.root.rotation.y = me.heading;", "me.root.rotation.y = me.heading + GIRO;")
 
     # a place to read your code again: the HUD, next to the zone
@@ -372,7 +372,7 @@ addEventListener('keydown', e=>{
           border:1px solid rgba(255,255,255,.16);color:#cbbfa6;border-radius:8px;
           padding:5px 9px;font:inherit;font-size:9.5px;letter-spacing:.16em;cursor:pointer}
   #myCode:hover{color:#f4d489;border-color:rgba(224,182,74,.45)}
-  #codeCard{position:fixed;""", "css botón")
+  #codeCard{position:fixed;""", "css button")
 
     swap("""  if(copy) copy.onclick = ()=>{""",
          """  const mine = document.getElementById('myCode');
