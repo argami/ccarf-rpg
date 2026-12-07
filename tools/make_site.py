@@ -4,8 +4,12 @@
 The published entry point is game.html. juego.html is kept as a permanent
 redirect stub because that URL was shared before the rename and must keep
 working forever; it costs twelve lines and one extra file per deploy.
+
+The build takes no options: the only flags are -h/--help
+(`python tools/make_site.py --help`).
 """
 
+import argparse
 import os
 import re
 import shutil
@@ -70,4 +74,14 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description=("Construye site/ para GitHub Pages: index.html (landing), "
+                     "game.html (el juego, punto de entrada publicado), juego.html "
+                     "(stub de redireccion), .nojekyll, hero.jpg y solo los "
+                     "models/*.glb que el juego referencia. No acepta flags aparte "
+                     "de -h/--help: el uso normal es `python tools/make_site.py`."),
+        add_help=False)
+    parser.add_argument("-h", "--help", action="help",
+                        help="muestra esta ayuda y sale")
+    parser.parse_args()
     main()
