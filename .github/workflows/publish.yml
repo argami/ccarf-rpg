@@ -22,6 +22,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Production gate: the deployment waits for manual approval from the
+    # environment's required reviewers (argami) before this job runs.
+    environment: production
     steps:
       - name: Checkout
         uses: actions/checkout@v4
