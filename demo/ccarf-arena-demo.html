@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-07 04:09 UTC -->
+<!-- build 2026-12-07 04:15 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -550,6 +550,27 @@ body:has(#repa.on) #idioma,
 body:has(#keys.on) #idioma,
 body:has(#confirm.on) #idioma{ display:none }
 @media (max-width:720px){ #idioma{ bottom:64px; right:10px } }
+
+/* ---------- duel-end stats panel: read-only ---------- */
+#stStats{ position:fixed; right:18px; top:212px; width:230px; box-sizing:border-box;
+  z-index:46; display:none; padding:10px 12px 11px;
+  background:rgba(14,12,10,.86); border:1px solid rgba(200,162,74,.35);
+  border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.5); color:#cfc4ab }
+#stStats.on{ display:block }
+#stStats h2{ margin:0 0 5px; padding:0 0 6px; font-size:9.5px; letter-spacing:.2em;
+  text-transform:uppercase; color:#e2b95e; font-weight:600;
+  border-bottom:1px solid rgba(200,162,74,.22);
+  display:flex; justify-content:space-between; align-items:center }
+#stStats .stsub{ font-size:8.5px; letter-spacing:.16em; text-transform:uppercase;
+  color:#8d8371; margin:2px 0 1px }
+#stStats .strow{ display:flex; justify-content:space-between; gap:6px;
+  font-size:11px; line-height:1.6 }
+#stStats .strow .stv{ color:#ecd9a5; font-weight:600 }
+#stStats .stb{ border-top:1px solid rgba(200,162,74,.14); margin-top:5px; padding-top:4px }
+#stStats button{ font:inherit; font-size:8.5px; letter-spacing:.14em; text-transform:uppercase;
+  padding:2px 8px; border-radius:6px; cursor:pointer;
+  background:rgba(200,162,74,.16); border:1px solid rgba(212,172,86,.6); color:#f2e3b6 }
+@media(max-width:720px){ #stStats{ right:12px; top:170px; width:176px; font-size:10px } }
 </style>
 
 
@@ -659,6 +680,9 @@ body:has(#confirm.on) #idioma{ display:none }
   <div class="rplist" id="rpList"></div>
   <div class="rpfoot"><button id="rpClose">cerrar</button></div>
 </div></div>
+
+<div id="stStats"><h2>tus estadísticas<button id="stClose">cerrar</button></h2>
+<div class="stsub">victorias por mazo</div><div id="stBody"></div></div>
 <div id="confirm"><div class="cfw">
   <h2 id="cfTitle"></h2>
   <p id="cfText"></p>
@@ -4126,6 +4150,7 @@ let D = null;   // active duel
 function empezarDuelo(kind, foe){
   if(G.inDuel || G.dead) return;
   window.__dStart = performance.now();   // duel duration: closed by registrarCombate
+  try{ cerrarEstadisticas(); }catch(e){}
   G.inDuel = true;
   document.body.classList.add('induell');
   const dom = String(1 + Math.floor(Math.random()*5));
@@ -4329,6 +4354,7 @@ function cerrarDuelo(res){
         : res==='escapa' ? 'escapas del combate' : 'empate');
   try{ abrirRevision(window.__rev); }catch(e){}
   try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot
+  try{ abrirEstadisticas(); }catch(e){}
 }
 
 
@@ -4380,7 +4406,7 @@ function morir(){
     me.heading = Math.PI;
     syncHUD();
     toast2('despiertas en la posada con la mitad de la vida');
-    setTimeout(()=>{ try{ abrirRevision(window.__rev); }catch(e){} }, 600);
+    setTimeout(()=>{ try{ abrirRevision(window.__rev); }catch(e){} try{ abrirEstadisticas(); }catch(e){} }, 600);
   }, 3200);
 }
 
@@ -4495,6 +4521,38 @@ function guardarLog(){
 // ---------------- player stats: metrics read from the existing state
 // read-only: everything below reads state that already exists
 // (ccarf_log_v1 through window.__log.revs()); no new save fields, no writes.
+
+// ---------------- duel-end stats panel: painted live from window.__stats(); read-only
+const ST_ZONAS = [['D1','AGENTES'],['D2','HERRAMIENTAS'],['D3','CONFIGURACIÓN'],
+                  ['D4','PROMPTING'],['D5','CONTEXTO']];   // HUD nomenclature
+function abrirEstadisticas(){
+  try{ pintarEstadisticas(); }catch(e){}
+  $('stStats').classList.add('on');
+}
+function cerrarEstadisticas(){
+  const el = $('stStats'); if(el) el.classList.remove('on');
+}
+function pintarEstadisticas(){
+  let s = null;
+  try{ s = window.__stats(); }catch(e){}
+  const pm = (s && s.porMazo) || {};
+  let h = '';
+  ST_ZONAS.forEach(function(z){
+    h += '<div class="strow"><span>' + z[0] + ' · ' + z[1] + '</span>' +
+         '<span class="stv">' + (pm[z[0]] || 0) + '</span></div>';
+  });
+  h += '<div class="stb"></div>';
+  h += '<div class="strow"><span>racha actual</span>' +
+       '<span class="stv">' + ((s && s.racha) || 0) + '</span></div>';
+  const tm = s && s.tiempoMedio;
+  h += '<div class="strow"><span>tiempo medio de partida</span>' +
+       '<span class="stv">' + (tm == null ? '—' : tm + ' s') + '</span></div>';
+  $('stBody').innerHTML = h;
+}
+setTimeout(function(){                            // $ is a const: deferred, never TDZ
+  const c = $('stClose'); if(c) c.onclick = cerrarEstadisticas;
+}, 0);
+
 window.__stats = function(){
   const revs = (window.__log && window.__log.revs && window.__log.revs()) || [];
   const porMazo = { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0 };
