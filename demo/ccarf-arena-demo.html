@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 17:17 UTC -->
+<!-- build 2026-12-15 18:19 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2444,6 +2444,7 @@ function reinoConectar(){
       return;
     }
     if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda' || d.t === 'fin'){ pvpRecibe(d); return; }
+    if(d.t === 'retoMal'){ pvpRecibe(d); return; }
     if(d.t === 'join') crearRemoto(d);
     else if(d.t === 'pos'){
       const pl = remotos.get(d.id);
@@ -4794,8 +4795,18 @@ function pvpRecibe(d){
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
+  if(d.t === 'retoMal'){
+    // the challenge is dead (expired or already used): say it and drop it.
+    // retoMal only carries the id, but the name arrived with the reto itself —
+    // take it from the pending record before clearing it.
+    const nombre = retoPend && retoPend.nombre;
+    retoPend = null;
+    toast2('el reto de ' + (nombre || d.de || 'alguien') + ' ya no vale');
+    return;
+  }
   if(d.t === 'duelo'){
     if(G.inDuel) return;
+    retoPend = null;           // dueling now: any older pending reto is stale
     pvp = {
       id: d.d, seed: d.seed, host: d.host, guest: d.guest,
       otro: d.host === miIdReino ? d.guest : d.host,
