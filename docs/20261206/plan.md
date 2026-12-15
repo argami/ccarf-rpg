@@ -130,3 +130,153 @@ se documenta.
 
 Coincidencias que suben la confianza: instrumentación del embudo (5/5), tests en CI (5/5), onboarding
 (4/5), guardado local (3/5), XSS de nombres (2/5 + código).
+
+---
+
+# Revisión de arquitectura — qué es *low hanging fruit*
+
+> Añadido tras consolidar los cinco informes. Se revisó el código (no los informes) para separar lo que
+> **cuesta una tarde** de lo que es un proyecto. Todo lo de abajo se puede hacer sin reescribir el motor
+> ni el Worker. Esfuerzo: **S** < 2 h · **M** media jornada.
+>
+> Criterio de "low hanging fruit": toca **una sola pieza**, tiene **verificación objetiva** (un comando
+> que pasa/falla) y **elimina una clase de fallos**, no un síntoma.
+
+## A. Arquitectura: mejoras baratas y de alto rendimiento
+
+### A1 · `ci.yml` separado de `publish.yml`, con `node --check` y fingerprint
+**Esf.: S (2 h). Impacto: alto. Sustituye a: #40, #41 (parte), #42 (parte).**
+
+Hoy `publish.yml` se dispara con cada push a `main` y su único chequeo es "existe el fichero y hay ≥20
+modelos": un parche con un error de sintaxis publica un juego muerto.
+
+- `.github/workflows/ci.yml` (nuevo, en `pull_request` y en push a `main`): build → extraer el módulo JS del
+  HTML y `node --check` → `probe.py --smoke` → fingerprint.
+- `publish.yml`: `on: push: branches: [main]` → `workflow_dispatch` + tags `v*`.
+- `tools/fingerprint.py` (nuevo): normaliza el HTML (quita comentarios, el sello de build y el espacio) y
+  escribe `demo/build.sha256`. CI compara con el commiteado: si el HTML cambió sin que cambien los `.py`,
+  alguien editó el artefacto a mano — que es exactamente el riesgo actual.
+
+**Verificación:** `git checkout demo/ccarf-arena-demo.html` y tocar una línea → CI falla. Push a una rama →
+`gh-pages` no cambia.
+
+### A2 · Fuente única de configuración: zonas, dominios y exclusiones
+**Esf.: M (3-4 h). Impacto: alto. No estaba en los informes: es el hallazgo de esta revisión.**
+
+Los dominios del juego están escritos **en cuatro sitios**: `ZONES` en `tools/build_arena.py` (id, dominio,
+bioma, colores), el array `ZONES` del HTML del juego, el mapa `ZONES` de `ccar-f/sync/worker.js` (ES/EN) y
+`tools/i18n.json`. Lo mismo con la lista `EXCLUDE` del Worker (23 hashes escritos a mano en el código).
+
+- `config/zones.json` (única fuente: id, dominio ES/EN, bioma, color) y `config/excluded.json`.
+- `tools/build_arena.py` los lee; `tools/gen_worker_config.py` genera `ccar-f/sync/config.gen.js` (mismo
+  patrón que ya usa `tools/i18n.json` → el HTML).
+- Test que compara lo generado con lo commiteado.
+
+**Por qué no es cosmético:** ya se vio la deriva en producción — tras un deploy, el panel sirvió ids de
+zona (`5,4,3,1,2`) durante 15-30 s y luego los nombres; y una diferencia ES/EN en el Worker sale en el panel,
+no en un error.
+
+### A3 · Guardar solo si el estado cambió + outbox local
+**Esf.: M (medio día). Impacto: el más alto de la lista. Sustituye a: #14, #15.**
+
+Los dos fallos graves de datos están en el mismo sitio, `tools/save_patch.py`:
+
+- **Se pierde progreso:** si la red cae, `guardarPartida()` captura el error y reintenta, pero el estado
+  solo vive **en memoria**: cerrar la pestaña sin red pierde desde el último guardado bueno.
+- **Se agota la cuota:** `CADA_GUARDADO = 60000` son 1.440 escrituras/jugador/día contra las 100.000
+  filas/día de D1 **compartidas con las flashcards** (~70 jugadores concurrentes lo rompen).
+
+Dos cambios en el mismo fichero:
+1. **Hash del payload**: si el estado no ha cambiado, no se escribe (un jugador quieto pasa de 1.440 a
+   ~60 escrituras/día).
+2. **Outbox en `localStorage`**: al fallar el PUT, se guarda `{payload, ts}`; al volver la red o al arrancar,
+   se sube. Con esto, perder una partida por red deja de ser posible.
+
+**Verificación:** cortar la red, jugar 2 min, recargar → el estado vuelve. Contar filas nuevas en `partidas`
+antes y después de 10 min de juego quieto.
+
+### A4 · Endurecer el Worker: rate limit, comparación constante, `/podar` como POST
+**Esf.: S (1,5 h). Impacto: alto. Sustituye a: #17, #19 (parte).**
+
+- `STATS_KEY` se compara con `===`: usar `crypto.timingSafeEqual`.
+- `/podar` es un **GET destructivo**: que sea POST + clave, y que la clave no viaje en la query.
+- Límite de peticiones por IP en memoria (Map con TTL, unas 30 líneas): protege la cuota de D1/KV de un
+  bucle accidental. Complementario a las reglas de rate limiting de Cloudflare, que no cuestan código.
+
+### A5 · `/healthz` + aviso de caída
+**Esf.: S (1 h). Impacto: medio. Sustituye a: #48.**
+
+Un endpoint que responde el estado de D1, KV, el Durable Object y la versión del build, más un
+`hermes-cron` cada 15 min que avise si falla. Hoy una caída del Worker se descubre porque alguien
+escribe en el chat.
+
+### A6 · Vendorizar three.js (sin CDN en tiempo de ejecución)
+**Esf.: M (3 h). Impacto: medio-alto. Sustituye a: #20.**
+
+El import map apunta a `unpkg.com` sin `integrity`: si unpkg se cae, el juego no arranca. Descargar
+`three.module.js` y los addons usados a `site/vendor/three/` y apuntar ahí. Efecto colateral: con los
+ficheros bajo tu control puedes poner `cache-control` largo.
+
+### A7 · Migración del save versionada + `vencidos[]` acotado
+**Esf.: S–M (2 h). Impacto: medio. Sustituye a: #8, #26, #59.**
+
+`estadoActual()` ya emite `v: 1`; falta el sitio donde vivirán las migraciones. `migra(st)` con cadena
+`v1→v2→…`, aplicado al restaurar, guardando el payload crudo en D1. Y `vencidos[]` hoy crece sin tope y
+viaja en **cada** guardado: cap a 30.
+
+### A8 · Un evento de instrumentación por partida (el 20 % de #23)
+**Esf.: S (2 h). Impacto: alto de producto. Sustituye a: #23 (versión completa: L).**
+
+No hace falta el esquema completo: **un** evento AE por sesión con `{creado, primera_criatura, primer_duelo,
+primer_nivel, minutos}` y, si ya se puede, `{dominio, ok, ms}` por respuesta. Con eso el embudo
+("202 de 206 en nivel 1") deja de medirse a ojo y el panel privado puede enseñar la curva.
+
+### A9 · `probe.py --smoke` en CI
+**Esf.: M (2 h). Impacto: alto. Complementa a #40.**
+
+`tools/probe.py` ya levanta un servidor local, abre Chromium, crea personaje y evalúa JS dentro de la
+página: es un banco de pruebas real. Le falta un modo `--smoke` (arrancar, crear personaje, comprobar que el
+mundo existe y que el HUD pinta) y un paso de CI que lo corra: detecta "el build compila pero el juego no
+arranca", que es justo lo que hoy no se ve.
+
+### A10 · Dejar de versionar el HTML generado
+**Esf.: S (30 min). Impacto: bajo pero inmediato. Complementa a #44.**
+
+`demo/ccarf-arena-demo.html` (552 KB) es **generado** por `tools/build_arena.py` desde el `.bak`; el
+repositorio lleva 32 MB de `.git` y el diff de cada build es ruido. Añadirlo a `.gitignore` (el `.bak` sí se
+versiona: es la fuente real de los parches) y dejar que CI lo construya.
+
+## B. Bugs verificados que también son *low hanging fruit*
+
+Del consolidado, estos los he comprobado en el código y son de un rato:
+
+| # | Qué | Dónde |
+|---|---|---|
+| 1 | PvP: los bits de ronda van en `host`/`guest` como **booleanos** y el cliente los compara con `miIdReino` → nunca es cierto, cada jugador ve los aciertos del rival como suyos | Worker `worker.js:1051` (`host: ah, guest: ag`) vs juego `game:4783` (`d.host === miIdReino`) |
+| 2 | `agotado()` compara `D.i >= 3` mientras el duelo usa `D.nPreg` (puede ser 1) → el tiempo agotado no cierra el duelo | `game:4245` |
+| 5 | Al cargar una partida de nivel 5, `aplicarPartida` clampa la vida contra `G.hpMax` **antes** de aplicar `G.lvl` → vida máxima vieja | `game:2564-2566` |
+| 6 | `morir()` no llama a `guardarPartida()`; subir de nivel tampoco | `tools/save_patch.py` / `tools/death_patch.py` |
+| 21 | i18n roto en atributos: `title="tu código de jugador"` no está en `i18n.json` → en inglés sale "tu código of player" | `game:562` |
+
+## C. Correcciones a este mismo plan (verificadas al revisar el código)
+
+- **#53 (cache headers) no es S en GitHub Pages.** `_headers` no existe ahí: las cabeceras solo se pueden
+  poner moviendo el sitio a Cloudflare Pages o poniendo un Worker delante. Reclasificar: decisión de
+  hosting, no tarea de una tarde. La parte*S* que sí vale: **A6** (vendorizar three.js) y **A2**.
+- **#42 (congelar el `.bak`)**: el build **nunca** reescribe el `.bak` (`tools/build_arena.py:614` solo lo
+  copia si no existe) y solo tiene 2 commits. El riesgo real es la edición manual → lo que hace falta es el
+  **fingerprint de A1**, no un `chmod -w`.
+- **#44 (dejar de versionar lo generado)**: lo generado por el build es `demo/ccarf-arena-demo.html`; el
+  `.bak` es fuente, no se puede sacar de git (ver A10).
+- **#20 (unpkg)**: confirmado, 2 referencias, sin `integrity` (ver A6).
+
+## D. Lo que **no** es low hanging fruit (y por tanto no se toca ahora)
+
+| Idea | Por qué no |
+|---|---|
+| Salir del sistema de parches (#45) | Reescribir 563 KB de HTML en módulos es un proyecto de semanas, no una tarde; A1+A2 dan la seguridad sin ese riesgo |
+| i18n por claves (#35) | Refactorizar el diccionario en vivo rompe la traducción en producción; primero el guardián de deriva (A8) y luego, incremental |
+| Auth con cuentas | El código de 10 caracteres ya es identidad y funciona; añadir cuentas es otro producto |
+| Mover el sitio a Cloudflare Pages | Descripción de 1 tarde, sí, pero cambia DNS, caché y despliegue: decisión de infraestructura, no mejora de arquitectura barata. requiere su propio plan |
+| Módulos ES en el Worker (partir `worker.js` en `src/`) | Cloudflare los empaqueta sin problema, pero es un refactor de 1.530 líneas con riesgo de deploy. **Se hace después de A2**, que ya parte la configuración en ficheros |
+| Mover la corrección de respuestas al servidor (#29) | Es una decisión de producto (juego de estudio vs anti-trampas), no un arreglo |

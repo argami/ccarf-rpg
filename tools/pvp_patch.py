@@ -93,12 +93,14 @@ function pvpRecibe(d){
   if(d.t === 'ronda'){
     if(!pvp) return;
     pvp.vida = Object.assign({}, d.vida);
-    const mio = d.host === miIdReino;
-    pvp.res[d.ronda] = mio ? d.host : d.guest;
+    // the round bits are keyed by seat (okHost/okGuest); pvp.host/pvp.guest are
+    // player ids from the 'duelo' message, so each client takes its own bit.
+    const yoHost = pvp.host === miIdReino;
+    const mio = yoHost ? d.okHost : d.okGuest;
+    const foe = yoHost ? d.okGuest : d.okHost;
+    pvp.res[d.ronda] = mio;
     pvpPintar();
-    const linea = mio
-      ? 'tú ' + (d.host ? 'aciertas' : 'fallas') + ' · rival ' + (d.guest ? 'acierta' : 'falla')
-      : 'rival ' + (d.host ? 'acierta' : 'falla') + ' · tú ' + (d.guest ? 'aciertas' : 'fallas');
+    const linea = 'tú ' + (mio ? 'aciertas' : 'fallas') + ' · rival ' + (foe ? 'acierta' : 'falla');
     $('dRes').innerHTML = '<b>' + linea + '.</b> vida ' + d.vida[miIdReino] + '–' + d.vida[pvp.otro];
     if(d.fin){ pvpFin(d.fin); return; }
     pvp.r = d.ronda + 1; pvp.t = PVP_T; pvp.locked = true;

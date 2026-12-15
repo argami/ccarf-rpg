@@ -316,9 +316,11 @@ function aplicarPartida(st){
   if(st.personaje && PERSONAJES.some(p=>p.id === st.personaje)) personajeElegido = st.personaje;
   if(st.altura) alturaElegida = st.altura;
   if(st.zona) zonaElegida = st.zona;
+  // level goes first: the max HP depends on it, so a level-5 save must not
+  // be clamped against the max of the level you have while loading
+  if(typeof st.lvl === 'number'){ G.lvl = st.lvl; G.hpMax = hpMaxDe(st.lvl); }
   if(typeof st.hp === 'number') G.hp = Math.max(1, Math.min(G.hpMax, st.hp));
   if(typeof st.exp === 'number') G.exp = st.exp;
-  if(typeof st.lvl === 'number') G.lvl = st.lvl;
   if(typeof st.coins === 'number') G.coins = st.coins;
 
   const nombre = st.nombre || 'errante';
@@ -489,5 +491,17 @@ function asegurarCodigo(){
 ['pointerdown','keydown','keyup'].forEach(ev => addEventListener(ev, ()=>{
   if(jugando){ actividad = Date.now(); marcarSucio(); }
 }, true));""", "asegurarCodigo")
+
+    # levelling up is exactly the moment the design forces a save on
+    swap("""    toast2('subes a nivel ' + lvl + ' — vida máxima ' + G.hpMax);
+  }
+  syncHUD();
+}""",
+         """    toast2('subes a nivel ' + lvl + ' — vida máxima ' + G.hpMax);
+    guardarPartida();            // a level takes hours: saved the moment it lands
+  }
+  syncHUD();
+}
+try{ if(window.__dbg) window.__dbg.darExp = darExp; }catch(e){}""", "guardado al subir de nivel")
 
     return out

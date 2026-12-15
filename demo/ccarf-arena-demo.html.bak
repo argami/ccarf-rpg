@@ -111,10 +111,13 @@
   </div>
 </div></div>
 <div id="death"><div>TE HAN VENCIDO</div><div id="deathSub" style="font-size:10px;opacity:.7">despertando en la posada…</div></div>
+<!-- three r169 is vendored: assets/vendor/three/0.169.0 -> vendor/three/ (tools/vendor_three.py).
+The import map cannot carry subresource integrity, so tools/vendor_three.py verifies the
+SHA256SUMS.txt manifest at build time, before the files land in the serving roots. -->
 <script type="importmap">
 {"imports":{
-  "three":"https://unpkg.com/three@0.169.0/build/three.module.js",
-  "three/addons/":"https://unpkg.com/three@0.169.0/examples/jsm/"
+  "three":"./vendor/three/three.module.js",
+  "three/addons/":"./vendor/three/addons/"
 }}
 </script>
 <script type="module">
