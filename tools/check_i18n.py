@@ -45,6 +45,10 @@ SHARED = {
     'hardware', 'Shift', 'Esc', 'zoom', 'pvp',
     # proper nouns the game keeps
     'Chrome', 'Edge', 'remoto',
+    # brand and technology names identical in both views
+    'Safari', 'JavaScript', 'javascript',
+    # acronyms and words identical in Spanish and English (startup-gate copy)
+    'RPG', 'arena', 'virtual',
     # identity-valued keys (dict translates them to themselves)
     'RIVAL', 'EXP',
     # state names of the duel/selection logic, never rendered as copy
