@@ -12,6 +12,12 @@ const PVP_RONDAS = 5, PVP_T = 12;
 let pvp = null;              // duel in progress
 let retoPend = null;         // challenge received, waiting for E
 
+// [P0#7] other players' names reach innerHTML (the log and the duel result):
+// escape any name that travels from the realm before painting it.
+function escHTML(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function pvpEnviar(o){
   try { if(wsReino && wsReino.readyState === 1) wsReino.send(JSON.stringify(o)); } catch(e) {}
 }
@@ -158,7 +164,7 @@ function pvpFin(fin){
     ? '<b>empate.</b> nadie cede: sin premio.'
     : gane
       ? '<b>ganas el duelo.</b> +' + (fin.exp || 60) + ' experiencia, +' + (fin.coins || 5) + ' monedas.'
-      : '<b>pierdes el duelo.</b> ' + String((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
+      : '<b>pierdes el duelo.</b> ' + escHTML((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
   $('dOpts').innerHTML = '<button class="dopt" id="dClose" style="text-align:center">continuar</button>';
   $('dClose').onclick = ()=>{
     duelEl.classList.remove('on');
