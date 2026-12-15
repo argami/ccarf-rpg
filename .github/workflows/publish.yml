@@ -48,6 +48,11 @@ jobs:
           n=$(ls site/models/*.glb | wc -l)
           echo "models published: $n"
           test "$n" -ge 20
+          # vendored three r169: the game must run with no unpkg.com access
+          test -s site/vendor/three/three.module.js
+          test -s site/vendor/three/addons/loaders/GLTFLoader.js
+          test -s site/vendor/three/addons/utils/SkeletonUtils.js
+          ! grep -q unpkg.com site/game.html
 
       - name: Fetch gh-pages
         uses: actions/checkout@v4
