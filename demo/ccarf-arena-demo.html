@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-01 13:24 UTC -->
+<!-- build 2026-12-15 18:16 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2425,7 +2425,6 @@ function reinoConectar(){
   if(!s || !s.code) return;                    // no code, nobody to present
   const zn = zoneAt(me.pos.x, me.pos.z);
   const q = new URLSearchParams({
-    c: s.code,                                 // the server turns it into a stable id
     z: zn ? zn.id : 0,
     n: me.nombre || 'errante', p: personajeElegido, a: alturaElegida,
     px: Math.round(me.pos.x), pz: Math.round(me.pos.z),
@@ -2435,7 +2434,10 @@ function reinoConectar(){
   let ws;
   try{ ws = new WebSocket(url); }catch(e){ return; }
   wsReino = ws;
-  ws.onopen = ()=>{ wsEspera = 0; };
+  ws.onopen = ()=>{
+    wsEspera = 0;
+    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code })); }catch(e){}   // the whole identity rides the first message, never the URL
+  };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
     if(d.t === 'yo'){ miIdReino = d.id; return; }

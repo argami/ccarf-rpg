@@ -11,8 +11,13 @@ the others, who show up with their real character, their name and their dot on
 the minimap. Changing zone means changing room; when the connection drops it
 retries with increasing backoff.
 
-The server does not know who you are: only an ephemeral id per connection and the name
-you typed. No codes, nothing stored.
+The save code is the identity and the code is a secret: it does not ride the
+WebSocket URL — the first message of every connection ({t:'hola', c:<code>})
+carries it (P0#17). An old server that ignores `hola` still works: it answers
+with an ephemeral id and presence degrades (unstable id) instead of breaking.
+
+The server does not know who you are beyond what presence shows: an id derived
+from the code and the name you typed. Nothing stored.
 """
 
 ANCHOR = "// ---------------- portal ----------------"
@@ -115,7 +120,6 @@ function reinoConectar(){
   if(!s || !s.code) return;                    // no code, nobody to present
   const zn = zoneAt(me.pos.x, me.pos.z);
   const q = new URLSearchParams({
-    c: s.code,                                 // the server turns it into a stable id
     z: zn ? zn.id : 0,
     n: me.nombre || 'errante', p: personajeElegido, a: alturaElegida,
     px: Math.round(me.pos.x), pz: Math.round(me.pos.z),
@@ -125,7 +129,10 @@ function reinoConectar(){
   let ws;
   try{ ws = new WebSocket(url); }catch(e){ return; }
   wsReino = ws;
-  ws.onopen = ()=>{ wsEspera = 0; };
+  ws.onopen = ()=>{
+    wsEspera = 0;
+    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code })); }catch(e){}   // the whole identity rides the first message, never the URL
+  };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
     if(d.t === 'yo'){ miIdReino = d.id; return; }
