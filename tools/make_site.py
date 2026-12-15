@@ -14,6 +14,8 @@ import os
 import re
 import shutil
 
+import vendor_three
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
 GAME = os.path.join(ROOT, "demo", "ccarf-arena-demo.html")
@@ -66,20 +68,24 @@ def main():
     else:
         print("warning: demo/hero.jpg is missing (the landing page will have no image)")
 
+    vendor_files = vendor_three.publish(os.path.join(SITE, "vendor", "three"))
+
     total = 0
     for dp, dirs, fs in os.walk(SITE):
         dirs[:] = [d for d in dirs if d != ".git"]   # the Pages repo is not part of the site
         total += sum(os.path.getsize(os.path.join(dp, f)) for f in fs)
-    print("site/ ready: %d models, %.1f MB" % (len(refs), total / 1e6))
+    print("site/ ready: %d models, %d vendor files, %.1f MB"
+          % (len(refs), vendor_files, total / 1e6))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description=("Construye site/ para GitHub Pages: index.html (landing), "
                      "game.html (el juego, punto de entrada publicado), juego.html "
-                     "(stub de redireccion), .nojekyll, hero.jpg y solo los "
-                     "models/*.glb que el juego referencia. No acepta flags aparte "
-                     "de -h/--help: el uso normal es `python tools/make_site.py`."),
+                     "(stub de redireccion), .nojekyll, hero.jpg, vendor three r169 "
+                     "descargado de assets/vendor/three y solo los models/*.glb que "
+                     "el juego referencia. No acepta flags aparte de -h/--help: el "
+                     "uso normal es `python tools/make_site.py`."),
         add_help=False)
     parser.add_argument("-h", "--help", action="help",
                         help="muestra esta ayuda y sale")
