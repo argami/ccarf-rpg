@@ -63,7 +63,9 @@ const RXB = _sueltas.length
   : null;
 
 // nothing inside the question is translated: it already comes in English
-const SIN_TOCAR = '#dQ,#dSc,#dOpts,#dRounds,#rpList,#cgZonas';
+// #dOpts keeps only its option buttons excluded: the result/escape continue
+// button (#dClose) lives in there too and has to translate like the rest
+const SIN_TOCAR = '#dQ,#dSc,#dRounds,#rpList,#cgZonas,#dOpts .dopt:not(#dClose)';
 
 function tr(txt){
   if(IDIOMA === 'es' || !txt) return txt;
@@ -84,7 +86,13 @@ function _texto(nodo){
     // compared without line breaks or indentation: the HTML splits the sentences
     const limpio = base.replace(/[ \t\n\r]+/g, ' ').trim();
     if(!limpio) return;
-    nuevo = tr(limpio);
+    // keys decorated with edge spaces (' subes a nivel ', '— vida al ') never
+    // match a trimmed node at its border: try padded and drop the pads, so
+    // phrases on either edge translate like mid-string ones
+    const acolchado = ' ' + limpio + ' ';
+    nuevo = tr(acolchado);
+    if(nuevo === acolchado) nuevo = limpio;
+    else nuevo = nuevo.slice(1).replace(/ $/, '');
     if(nuevo === limpio && DICC[limpio] !== undefined) nuevo = DICC[limpio];
     if(/^\s/.test(base)) nuevo = ' ' + nuevo;
     if(/\s$/.test(base)) nuevo = nuevo + ' ';
@@ -98,8 +106,23 @@ function _atributos(el){
   ['title', 'placeholder', 'aria-label'].forEach(function(a){
     if(!el.hasAttribute(a)) return;
     const clave = '_i18n' + a;
-    if(el.dataset[clave] === undefined) el.dataset[clave] = el.getAttribute(a);
-    const base = el.dataset[clave];
+    const ahora = el.getAttribute(a);
+    let base = el.dataset[clave];
+    if(base === undefined){
+      base = ahora;
+      el.dataset[clave] = base;
+    } else if(IDIOMA === 'en' && base !== ahora){
+      // reescrito por fuera: si sigue habiendo español detrás, rebautizamos;
+      // si ya es inglés (nuestra escritura o la del código con T()), sólo
+      // recolocamos el original en español desde el diccionario
+      if(tr(ahora) === ahora){
+        const _rev = Object.keys(DICC).find(function(k){ return DICC[k] === ahora; });
+        if(_rev && _rev !== base){ base = _rev; el.dataset[clave] = base; }
+        return;
+      }
+      base = ahora;
+      el.dataset[clave] = base;
+    }
     const nuevo = tr(base);
     if(el.getAttribute(a) !== nuevo) el.setAttribute(a, nuevo);
   });
@@ -120,16 +143,19 @@ function _recorrer(raiz){
 
 let _ocupado = false;
 const _MO = new MutationObserver(function(lista){
+  // synchronous on purpose: records that waited for a rAF were being dropped
+  // when two paints landed in the same frame (and a stalled rAF left the
+  // watcher deaf forever); translating inline has no re-entrancy thanks to
+  // _ocupado and no lost batch
   if(_ocupado || IDIOMA === 'es') return;
   _ocupado = true;
-  requestAnimationFrame(function(){
-    try{
-      lista.forEach(function(m){
-        if(m.type === 'childList'){ m.addedNodes.forEach(_recorrer); }
-        else if(m.type === 'characterData'){ _texto(m.target); }
-      });
-    }catch(e){}finally{ _ocupado = false; }
-  });
+  try{
+    lista.forEach(function(m){
+      if(m.type === 'childList'){ m.addedNodes.forEach(_recorrer); }
+      else if(m.type === 'characterData'){ _texto(m.target); }
+      else if(m.type === 'attributes'){ _atributos(m.target); }
+    });
+  }catch(e){}finally{ _ocupado = false; }
 });
 
 function marcarIdioma(){
@@ -148,13 +174,22 @@ function ponerIdioma(l){
 
 (function arrancarIdioma(){
   marcarIdioma();
+  // ?lang=en|es forces the language for this page load only: the corner
+  // switch and the settings tab stay the persistent way to choose
+  let LQS = null;
+  try{ LQS = new URLSearchParams(location.search).get('lang'); }catch(e){}
+  if(LQS === 'en' || LQS === 'es'){
+    IDIOMA = LQS;
+    marcarIdioma();
+  }
   // any button with data-l changes the language (entry corner and in-game settings)
   document.addEventListener('click', function(ev){
     const b = ev.target && ev.target.closest ? ev.target.closest('[data-l]') : null;
     if(b) ponerIdioma(b.dataset.l);
   });
   if(IDIOMA === 'en') _recorrer(document.body);
-  _MO.observe(document.body, { childList:true, subtree:true, characterData:true });
+  _MO.observe(document.body, { childList:true, subtree:true, characterData:true,
+    attributes:true, attributeFilter:['title','placeholder','aria-label'] });
   window.__idioma = { get: function(){ return IDIOMA; }, set: ponerIdioma, tr: tr };
 })();
 """
