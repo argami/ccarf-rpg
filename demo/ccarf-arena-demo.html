@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 19:14 UTC -->
+<!-- build 2026-12-15 19:24 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2670,7 +2670,6 @@ function reinoConectar(){
   if(!s || !s.code) return;                    // no code, nobody to present
   const zn = zoneAt(me.pos.x, me.pos.z);
   const q = new URLSearchParams({
-    c: s.code,                                 // the server turns it into a stable id
     z: zn ? zn.id : 0,
     n: me.nombre || 'errante', p: personajeElegido, a: alturaElegida,
     px: Math.round(me.pos.x), pz: Math.round(me.pos.z),
@@ -2682,9 +2681,11 @@ function reinoConectar(){
   wsReino = ws;
   ws.onopen = ()=>{
     wsEspera = 0;
-    // proof of possession ([P0#18]): first message, always. Empty when this
-    // browser never claimed the code; the room mints then and hands it back.
-    try{ ws.send(JSON.stringify({ t: 'hola', tok: tokenReino(s.code) })); }catch(e){}
+    // one first message carries the whole identity and the proof
+    // ([P0#17]+[P0#18]): the code never rides the URL, and the token — empty
+    // when this browser never claimed the code (the room mints then and
+    // hands it back) — proves possession.
+    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code, tok: tokenReino(s.code) })); }catch(e){}
   };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }

@@ -11,12 +11,20 @@ the others, who show up with their real character, their name and their dot on
 the minimap. Changing zone means changing room; when the connection drops it
 retries with increasing backoff.
 
+The save code is the identity and the code is a secret: it does not ride the
+WebSocket URL — the first message of every connection
+({t:'hola', c:<code>, tok:<token?>}) carries both ([P0#17]+[P0#18]): the code
+and the room's minted proof together. An old server that ignores `hola` still
+works: it answers with an ephemeral id and presence degrades (unstable id)
+instead of breaking. A server refused with 4001 clears its stored token and
+backs off: the room is not ours to hammer.
+
 The server does not know who you are beyond the name you typed: your presence
-identity is an ephemeral id derived from the code. Proof of possession
-([P0#18]): the room mints a secret the first time the code claims its avatar;
-the client keeps it in localStorage (never inside the save) and presents it as
-the first message of every connection. A second client that only knows the
-code stays mute: the avatar of whoever is playing is not up for grabs.
+identity is an id derived from the code. Proof of possession ([P0#18]): the
+room mints a secret the first time the code claims its avatar; the client
+keeps it in localStorage (never inside the save) and presents it in that same
+first message. A second client that only knows the code stays mute: the
+avatar of whoever is playing is not up for grabs.
 """
 
 ANCHOR = "// ---------------- portal ----------------"
@@ -145,7 +153,6 @@ function reinoConectar(){
   if(!s || !s.code) return;                    // no code, nobody to present
   const zn = zoneAt(me.pos.x, me.pos.z);
   const q = new URLSearchParams({
-    c: s.code,                                 // the server turns it into a stable id
     z: zn ? zn.id : 0,
     n: me.nombre || 'errante', p: personajeElegido, a: alturaElegida,
     px: Math.round(me.pos.x), pz: Math.round(me.pos.z),
@@ -157,9 +164,11 @@ function reinoConectar(){
   wsReino = ws;
   ws.onopen = ()=>{
     wsEspera = 0;
-    // proof of possession ([P0#18]): first message, always. Empty when this
-    // browser never claimed the code; the room mints then and hands it back.
-    try{ ws.send(JSON.stringify({ t: 'hola', tok: tokenReino(s.code) })); }catch(e){}
+    // one first message carries the whole identity and the proof
+    // ([P0#17]+[P0#18]): the code never rides the URL, and the token — empty
+    // when this browser never claimed the code (the room mints then and
+    // hands it back) — proves possession.
+    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code, tok: tokenReino(s.code) })); }catch(e){}
   };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
