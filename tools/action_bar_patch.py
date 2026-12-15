@@ -337,13 +337,16 @@ function barraTick(){
   if(esc) esc.classList.toggle('on', enDuelo);
   // nothing can be clicked with a modal in front (except flee, which opens no modal)
   const bloqueado = typeof modalAbierto !== 'undefined' ? !!modalAbierto : false;
+  // titles are written already translated when the page runs in English: the
+  // language observer would otherwise flip them back every tick
+  const T = s => (window.__idioma && window.__idioma.get() === 'en') ? window.__idioma.tr(s) : s;
   const pvpB = $('bPvp');
   if(pvpB){ pvpB.disabled = bloqueado || !hayRival();
-    pvpB.title = hayRival() ? 'retar a otro jugador' : 'no hay nadie a quien retar cerca'; }
+    pvpB.title = T(hayRival() ? 'retar a otro jugador' : 'no hay nadie a quien retar cerca'); }
   if(esc) esc.disabled = bloqueado || !enDuelo;
   const codB = $('bCod');
   if(codB){ const hay = hayCodigo(); codB.disabled = !hay;
-    codB.title = hay ? 'tu codigo de jugador' : 'todavia no tienes codigo'; }
+    codB.title = T(hay ? 'tu codigo de jugador' : 'todavia no tienes codigo'); }
   const confB = $('bConf'); if(confB) confB.disabled = bloqueado;
 }
 setInterval(barraTick, 120);
@@ -412,7 +415,7 @@ def apply(out: str) -> str:
     # other players' challenges too
     out = _sub(out, "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };",
                "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };\n"
-               "    try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · "
+               "    try{ logLinea('pvp', '[pvp] <b>' + escHTML(retoPend.nombre) + '</b> te reta · "
                "<a data-acepta=\"1\">aceptar</a>'); }catch(e){}",
                'hook-reto')
     return out

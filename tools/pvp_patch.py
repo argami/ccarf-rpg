@@ -12,6 +12,12 @@ const PVP_RONDAS = 5, PVP_T = 12;
 let pvp = null;              // duel in progress
 let retoPend = null;         // challenge received, waiting for E
 
+// [P0#7] other players' names reach innerHTML (the log and the duel result):
+// escape any name that travels from the realm before painting it.
+function escHTML(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function pvpEnviar(o){
   try { if(wsReino && wsReino.readyState === 1) wsReino.send(JSON.stringify(o)); } catch(e) {}
 }
@@ -59,8 +65,18 @@ function pvpRecibe(d){
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
+  if(d.t === 'retoMal'){
+    // the challenge is dead (expired or already used): say it and drop it.
+    // retoMal only carries the id, but the name arrived with the reto itself —
+    // take it from the pending record before clearing it.
+    const nombre = retoPend && retoPend.nombre;
+    retoPend = null;
+    toast2('el reto de ' + (nombre || d.de || 'alguien') + ' ya no vale');
+    return;
+  }
   if(d.t === 'duelo'){
     if(G.inDuel) return;
+    retoPend = null;           // dueling now: any older pending reto is stale
     pvp = {
       id: d.d, seed: d.seed, host: d.host, guest: d.guest,
       otro: d.host === miIdReino ? d.guest : d.host,
@@ -150,7 +166,7 @@ function pvpFin(fin){
     ? '<b>empate.</b> nadie cede: sin premio.'
     : gane
       ? '<b>ganas el duelo.</b> +' + (fin.exp || 60) + ' experiencia, +' + (fin.coins || 5) + ' monedas.'
-      : '<b>pierdes el duelo.</b> ' + String((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
+      : '<b>pierdes el duelo.</b> ' + escHTML((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
   $('dOpts').innerHTML = '<button class="dopt" id="dClose" style="text-align:center">continuar</button>';
   $('dClose').onclick = ()=>{
     duelEl.classList.remove('on');
@@ -175,7 +191,11 @@ def apply(out):
 
 def _socket(out):
     viejo = "    if(d.t === 'join') crearRemoto(d);"
+    # NOTE: the shared dispatch line (`reto|duelo|ronda`) is the anchor later
+    # patches build on (pvp_exit_patch.py); retoMal gets its own line so the
+    # original line survives untouched for whoever composes this build.
     nuevo = ("    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }\n"
+             "    if(d.t === 'retoMal'){ pvpRecibe(d); return; }\n"
              "    if(d.t === 'join') crearRemoto(d);")
     assert viejo in out, "ancla mensajes de presencia"
     return out.replace(viejo, nuevo, 1)
