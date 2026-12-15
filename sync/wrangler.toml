@@ -1,0 +1,46 @@
+name = "ccarf-rpg-sync"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# The kingdom's saves: D1 (SQLite), the same database ccarf-sync has been
+# writing to — the split moves the worker, never the data.
+# `npx wrangler d1 create ccarf-rpg` prints the database_id.
+[[d1_databases]]
+binding = "RPG_DB"
+database_name = "ccarf-rpg"
+database_id = "b294309a-e619-4885-9fa4-336a99a7a019"
+
+# KV is only the migration fallback (read-through + /copiar): the kingdom has
+# had its own namespace since the D1 move, and it is the one holding those
+# `p:` keys, so the fallback keeps working after the cut.
+# `npx wrangler kv namespace create CCARF_RPG_KV` prints the id.
+[[kv_namespaces]]
+binding = "CCARF_RPG_KV"
+id = "6a9de6e503384f5db2589c03a8a1698d"
+
+# Presence: one room for the whole world, a Durable Object with SQLite storage
+# (it keeps the claim tokens and the duel registry).
+[[durable_objects.bindings]]
+name = "REINO"
+class_name = "Reino"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Reino"]
+
+# One point per operation, with the "rpg-" prefix. A new dataset on purpose:
+# the flashcards' numbers stay in `ccarf_sync` (documented date split, no
+# cross-dataset union in the panel).
+[[analytics_engine_datasets]]
+binding = "AE"
+dataset = "ccarf_rpg_sync"
+
+[vars]
+# Cloudflare account (Dashboard -> any zone -> Account ID): the panel queries
+# the Analytics Engine SQL API with it.
+CF_ACCOUNT = "f175941fbba4019838a2d55db28298e6"
+
+# The panel key and the read-only analytics token are Worker secrets, never in
+# this file:
+#   npx wrangler secret put STATS_KEY
+#   npx wrangler secret put CF_AE_TOKEN

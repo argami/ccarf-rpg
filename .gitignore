@@ -23,3 +23,6 @@ assets/mixamo/
 __pycache__/
 *.pyc
 .DS_Store
+
+# wrangler dev/test state (sync/)
+.wrangler/

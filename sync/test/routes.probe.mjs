@@ -1,0 +1,359 @@
+#!/usr/bin/env node
+/**
+ * Route surface and protocol probe for the kingdom's worker.
+ *
+ *   cd sync && node test/routes.probe.mjs
+ *
+ * Hermetic: imports worker.js with stub bindings (in-memory D1, KV, analytics
+ * and Durable Object) and drives the dispatch table and the save protocol. No
+ * network, no wrangler, no storage. `wrangler dev` covers the same ground with
+ * the real runtime in test/e2e.test.mjs.
+ *
+ * Every check names what it pins, so a cut that leaks a flashcards route — or
+ * an accidental change in the 409 protocol — fails here instead of in the
+ * panel.
+ */
+import { strict as assert } from 'node:assert';
+
+const KEY = 'probe-stats-key';
+const CODE = 'AB12CD34EF';
+const CODE2 = 'ZZ12CD34EF';
+
+/* baseDe() caches its bindings in a module global, so a scenario that needs a
+ * different D1/KV configuration imports the module again (`?fresh=N`). */
+const load = (n) => import(new URL('../worker.js?fresh=' + n, import.meta.url));
+const { default: worker, Reino } = await load(0);
+
+/* ----------------------------------------------------- in-memory D1 ------ */
+/* Enough of D1 to run the real statements of ESQL.p: `first`, `all` and a
+ * `run` that honours the optimistic `UPDATE ... AND rev = ?` so the 409
+ * protocol is the worker's, not the stub's. */
+function d1() {
+  const rows = new Map();
+  return {
+    rows,
+    prepare(sql) {
+      const st = { sql, args: [] };
+      st.bind = (...a) => { st.args = a; return st; };
+      st.first = async () => rows.get(st.args[0]) || null;
+      st.all = async () => ({ results: [...rows.entries()].map(([code, r]) => ({ code, ...r })) });
+      st.run = async () => {
+        const a = st.args;
+        if (sql.includes('VALUES(?1, 1, ?2, ?3)')) {
+          if (rows.has(a[0])) throw new Error('UNIQUE constraint failed: partidas.code');
+          rows.set(a[0], { rev: 1, ts: a[1], payload: a[2] });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes('ON CONFLICT(code) DO NOTHING')) {
+          if (!rows.has(a[0])) rows.set(a[0], { rev: a[1], ts: a[2], payload: a[3] });
+          return { meta: { changes: rows.has(a[0]) ? 1 : 0 } };
+        }
+        if (sql.includes('ON CONFLICT(code) DO UPDATE')) {
+          const cur = rows.get(a[0]);
+          if (!cur || a[1] > cur.rev) rows.set(a[0], { rev: a[1], ts: a[2], payload: a[3] });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith('UPDATE partidas')) {          // rev is the lock
+          const cur = rows.get(a[2]);
+          if (!cur || cur.rev !== a[3]) return { meta: { changes: 0 } };
+          rows.set(a[2], { rev: a[3] + 1, ts: a[0], payload: a[1] });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith('DELETE FROM partidas')) {
+          let n = 0;
+          for (const [code, r] of rows) if (r.ts < a[0]) { rows.delete(code); n++; }
+          return { meta: { changes: n } };
+        }
+        throw new Error('unexpected statement: ' + sql);
+      };
+      return st;
+    },
+  };
+}
+
+const kvStore = (map = {}) => ({
+  map,
+  async get(k) { return map[k] === undefined ? null : JSON.parse(map[k]); },
+  async put(k, v) { map[k] = v; },
+  async delete(k) { delete map[k]; },
+  async list({ prefix = '' } = {}) {
+    const keys = Object.keys(map).filter((k) => k.startsWith(prefix)).map((name) => ({ name }));
+    return { keys, list_complete: true };
+  },
+});
+
+/* ------------------------------------------------------------- harness --- */
+const points = [];
+const AE = { writeDataPoint: (p) => points.push(p) };
+
+function makeEnv(extra = {}) {
+  return {
+    RPG_DB: d1(),
+    CCARF_RPG_KV: kvStore(),
+    AE,
+    REINO: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response(JSON.stringify({ en_la_zona: 2 })) }) },
+    STATS_KEY: KEY,
+    ...extra,
+  };
+}
+
+let env = makeEnv();
+let ipp = 100;
+const ip = () => '10.9.' + Math.floor(ipp / 250) + '.' + (ipp++ % 250);
+const req = (path, init = {}) => new Request('https://rpg.test' + path, init);
+const hit = (path, init = {}) => worker.fetch(req(path, init), env, {});
+const GET = (path) => hit(path, { headers: { 'cf-connecting-ip': ip() } });
+const POST = (path, body, headers = {}) => hit(path, {
+  method: 'POST',
+  headers: { 'cf-connecting-ip': ip(), 'content-type': 'application/json', ...headers },
+  body: typeof body === 'string' ? body : JSON.stringify(body),
+});
+const PUT = (path, body) => hit(path, {
+  method: 'PUT',
+  headers: { 'cf-connecting-ip': ip(), 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+const jsonOf = async (r) => JSON.parse(await r.text());
+
+const pass = [];
+const ok = (label) => pass.push(label);
+
+/* 1. the flashcards surface must be gone -------------------------------- */
+{
+  const r = await GET('/healthz');
+  assert.equal(r.status, 404, '/healthz stays absent (no new route was invented)');
+  assert.deepEqual(await jsonOf(r), { error: 'not found' });
+  ok('GET /healthz -> 404 (absent, no new route)');
+
+  for (const path of ['/s/' + CODE, '/s', '/x/' + CODE]) {
+    const rr = await GET(path);
+    assert.equal(rr.status, 404, `only p: is a key space (${path} -> ${rr.status})`);
+  }
+  const s = await GET('/s/' + CODE);
+  assert.deepEqual(await jsonOf(s), { error: 'not found' }, '/s/<code> is not a key space any more');
+  const sPut = await PUT('/s/' + CODE, { rev: 0, payload: { cards: {} } });
+  assert.equal(sPut.status, 404, 'PUT /s/<code> is gone too');
+  ok('GET/PUT /s/<code> -> 404 (only p: is a key space)');
+}
+
+/* 2. CORS preflight ------------------------------------------------------ */
+{
+  const r = await hit('/p/' + CODE, { method: 'OPTIONS', headers: { 'cf-connecting-ip': ip() } });
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('access-control-allow-methods'), 'GET,PUT,POST,OPTIONS');
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  ok('OPTIONS any -> 204 + CORS');
+}
+
+/* 3. the save protocol: optimistic rev, 409 with the live rev ---------- */
+{
+  const empty = await GET('/p/' + CODE);
+  assert.equal(empty.status, 404);
+  assert.deepEqual(await jsonOf(empty), { error: 'empty' });
+
+  const created = await PUT('/p/' + CODE, { rev: 0, payload: { lvl: 1, nombre: 'ANA' } });
+  assert.equal(created.status, 200);
+  assert.equal((await jsonOf(created)).rev, 1);
+
+  const read = await GET('/p/' + CODE);
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('cache-control'), 'no-store');
+  const saved = await jsonOf(read);
+  assert.equal(saved.rev, 1);
+  assert.equal(saved.payload.nombre, 'ANA');
+
+  const pushed = await PUT('/p/' + CODE, { rev: 1, payload: { lvl: 2, nombre: 'ANA' } });
+  assert.equal((await jsonOf(pushed)).rev, 2, 'rev increments on every accepted write');
+
+  const stale = await PUT('/p/' + CODE, { rev: 1, payload: { lvl: 9 } });
+  assert.equal(stale.status, 409, 'a stale rev is a conflict, never a silent overwrite');
+  assert.deepEqual(await jsonOf(stale), { error: 'conflict', rev: 2 });
+
+  const noPayload = await PUT('/p/' + CODE, { rev: 2 });
+  assert.equal(noPayload.status, 400);
+  const badJson = await PUT('/p/' + CODE, '{nope');
+  assert.equal(badJson.status, 400);
+  const badCode = await GET('/p/not-a-code');
+  assert.equal(badCode.status, 400);
+  assert.deepEqual(await jsonOf(badCode), { error: 'bad code' });
+  const deep = await GET('/p/' + CODE + '/extra');
+  assert.equal(deep.status, 404);
+  ok('save protocol: create/push/409-with-live-rev, 400s, depth-2 only');
+}
+
+/* 4. the player name is cleaned at the door (P0#7) ---------------------- */
+{
+  const r = await PUT('/p/' + CODE2, { rev: 0, payload: { nombre: '<b>BOB</b>', lvl: 1 } });
+  assert.equal(r.status, 200);
+  const back = await jsonOf(await GET('/p/' + CODE2));
+  assert.equal(back.payload.nombre, 'b BOB b', 'markup cannot travel inside a save');
+  ok('PUT /p sanitizes payload.nombre');
+}
+
+/* 5. analytics: rpg- kinds, positional doubles, hashed code ------------- */
+{
+  const kinds = points.map((p) => p.blobs[1]);
+  assert.ok(kinds.includes('rpg-pull'), 'reads are rpg-pull');
+  assert.ok(kinds.includes('rpg-new'), 'the first write is rpg-new');
+  assert.ok(kinds.includes('rpg-push'), 'later writes are rpg-push');
+  for (const p of points) {
+    assert.equal(p.blobs[0], p.indexes[0], 'blob1 == the hash index');
+    assert.match(p.blobs[0], /^[0-9a-f]{16}$/, 'the code is never in the clear');
+    assert.equal(p.doubles[1], 0, 'double2 (flashcards: progress) stays 0');
+    assert.equal(p.doubles[2], 0, 'double3 (flashcards: answers) stays 0');
+  }
+  ok('AE kinds rpg-pull/new/push, doubles [rev,0,0], 16-hex hash only');
+}
+
+/* 6. /err: POST only, one point, nothing stored ------------------------- */
+{
+  const before = points.length;
+  const g = await GET('/err');
+  assert.equal(g.status, 405);
+  const p = await POST('/err', { kind: 'boom', msg: 'x', zona: '3' });
+  assert.equal(p.status, 204);
+  assert.equal(points.length, before + 1);
+  assert.equal(points[points.length - 1].blobs[1], 'rpg-err');
+  const big = await POST('/err', 'x'.repeat(5000), { 'content-length': '5000' });
+  assert.equal(big.status, 413);
+  ok('POST /err -> 204 + rpg-err (405 on GET, 413 when too big)');
+}
+
+/* 7. the panel: key gate, then the analytics token gate ---------------- */
+{
+  const noKey = await GET('/stats');
+  assert.equal(noKey.status, 404, 'no key: a plain 404, not an oracle');
+  assert.equal(await noKey.text(), 'not found');
+  const wrong = await GET('/stats?k=nope');
+  assert.equal(wrong.status, 404);
+  const noToken = await GET('/stats?k=' + KEY);
+  assert.equal(noToken.status, 500, 'with the key but no CF_AE_TOKEN the panel says so');
+  ok('GET /stats: 404 without the key, 500 without CF_AE_TOKEN');
+}
+
+/* 8. /podar is POST with the key in the body; /copiar keeps the query ---
+ * The old flashcards KV (`CCARF_KV`) is not declared in this worker's
+ * wrangler.toml, so both migration routes are the documented 503: the body
+ * travels verbatim and story #4 removes it. The body itself is exercised in
+ * group 9, with the binding present. */
+{
+  const g = await GET('/podar?k=' + KEY + '&ns=p');
+  assert.equal(g.status, 405, 'GET /podar is gone');
+  const noKey = await POST('/podar', { ns: 'p' });
+  assert.equal(noKey.status, 401);
+  const wrong = await POST('/podar', { k: 'wrong-key-but-same-len', ns: 'p' });
+  assert.equal(wrong.status, 401, 'a wrong key and a missing key answer the same');
+  const dry = await POST('/podar', { k: KEY, ns: 'p', dry: true });
+  assert.equal(dry.status, 503, 'no old KV declared: /podar degrades to 503');
+  assert.deepEqual(await jsonOf(dry), { error: 'sin KV viejo', ns: 'p' });
+
+  assert.equal((await GET('/copiar')).status, 401);
+  const copiar = await GET('/copiar?k=' + KEY);
+  assert.equal(copiar.status, 503, '/copiar answers the same uniform 503');
+  ok('POST /podar 405/401 matrix, then 503 without the old KV; /copiar 401 then 503');
+}
+
+/* 9. the migration body still works when the old KV is declared --------- */
+{
+  const fresh = await load(1);
+  const e = makeEnv({
+    CCARF_KV: kvStore({
+      ['p:' + CODE2]: JSON.stringify({ rev: 5, ts: 1700000000000, payload: { lvl: 5 } }),
+      ['s:ZZQQ7W3K9M']: JSON.stringify({ rev: 1, ts: 1700000000000, payload: { cards: {} } }),
+    }),
+  });
+  const call = (body) => fresh.default.fetch(req('/podar', {
+    method: 'POST',
+    headers: { 'cf-connecting-ip': ip(), 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }), e, {});
+  const dry = await call({ k: KEY, ns: 'p', dry: true });
+  assert.equal(dry.status, 200);
+  const j = await jsonOf(dry);
+  assert.equal(j.seco, true);
+  assert.equal(j.listadas, 1, 'only the p: keys of the requested space are walked');
+  assert.equal(j.copiadas, 1, 'the row missing in D1 would be copied');
+  const s = await call({ k: KEY, ns: 's' });
+  assert.equal(s.status, 503, 'ns:"s" has no D1 any more: the s: half is dead, not served');
+  ok('POST /podar {k,ns,dry} 200 with the old KV (body verbatim, s: half inert)');
+}
+
+/* 10. /reino goes to the one room --------------------------------------- */
+{
+  let name = null;
+  const e = makeEnv({ REINO: { idFromName: (n) => (name = n), get: () => ({ fetch: async () => new Response('do') }) } });
+  const r = await worker.fetch(req('/reino/2', { headers: { 'cf-connecting-ip': ip() } }), e, {});
+  assert.equal(await r.text(), 'do');
+  assert.equal(name, 'mundo', 'one room for the whole world');
+  ok('GET /reino/<zona> -> REINO.idFromName("mundo")');
+}
+
+/* 11. per-IP rate limits: three independent groups --------------------- */
+{
+  const e = makeEnv({ RATE_SYNC: '2' });
+  const at = (path) => worker.fetch(req(path, { headers: { 'cf-connecting-ip': '10.7.7.8' } }), e, {});
+  const s = [(await at('/p/' + CODE)).status, (await at('/p/' + CODE)).status, (await at('/p/' + CODE)).status];
+  assert.deepEqual(s, [200, 200, 429], 'sync budget 2/min, then 429');
+  const r429 = await at('/p/' + CODE);
+  assert.equal(r429.headers.get('retry-after'), '60');
+  assert.deepEqual(await jsonOf(r429), { error: 'rate' });
+  ok('sync burst -> 429 + retry-after (60 s window)');
+
+  const e2 = makeEnv({ RATE_REALM: '1', RATE_ADMIN: '1' });
+  const realm = [];
+  for (let i = 0; i < 2; i++) {
+    realm.push((await worker.fetch(req('/reino/1', { headers: { 'cf-connecting-ip': '10.8.8.1' } }), e2, {})).status);
+  }
+  assert.deepEqual(realm, [200, 429], 'realm group has its own budget');
+  const e3 = makeEnv({ RATE_ADMIN: '1' });
+  const admin = [];
+  for (let i = 0; i < 2; i++) {
+    admin.push((await worker.fetch(req('/stats', { headers: { 'cf-connecting-ip': '10.8.8.2' } }), e3, {})).status);
+  }
+  assert.deepEqual(admin, [404, 429], 'admin group has its own budget');
+  ok('realm and admin budgets trip independently of sync');
+
+  const errBudget = makeEnv({ RATE_SYNC: '1' });
+  const e1 = await worker.fetch(req('/err', { headers: { 'cf-connecting-ip': '10.8.8.3' } }), errBudget, {});
+  const e2s = await worker.fetch(req('/p/' + CODE, { headers: { 'cf-connecting-ip': '10.8.8.3' } }), errBudget, {});
+  assert.deepEqual([e1.status, e2s.status], [405, 429], '/err rides the sync bucket, not admin');
+  ok('/err rides the sync budget (a crashing client cannot spend the admin one)');
+}
+
+/* 12. the Durable Object class ----------------------------------------- */
+{
+  assert.equal(typeof Reino, 'function');
+  const state = {
+    storage: {
+      get: async () => null, put: async () => {}, delete: async () => {},
+      list: async () => new Map(), setAlarm: async () => {},
+    },
+    getWebSockets: () => [
+      { deserializeAttachment: () => ({ id: 'aaaa1111', pr: 1 }) },
+      { deserializeAttachment: () => ({ nombre: 'ghost', pr: 0 }) },
+    ],
+    acceptWebSocket: () => {},
+    blockConcurrencyWhile: (fn) => fn(),
+  };
+  const doObj = new Reino(state, {});
+  const r = await doObj.fetch(new Request('https://reino.internal/'));
+  assert.deepEqual(await r.json(), { en_la_zona: 1 }, 'only proven sockets are "in the room"');
+  ok('Reino.fetch(non-WS) -> {en_la_zona} counts proven sockets');
+}
+
+/* 13. the KV fallback still serves a save when D1 is not bound ---------- */
+{
+  const fresh = await load(2);
+  const e = makeEnv({
+    CCARF_RPG_KV: kvStore({ ['p:' + CODE]: JSON.stringify({ rev: 3, ts: 1700000000000, payload: { lvl: 4 } }) }),
+  });
+  delete e.RPG_DB;
+  const r = await fresh.default.fetch(req('/p/' + CODE, { headers: { 'cf-connecting-ip': '10.4.4.4' } }), e, {});
+  assert.equal(r.status, 200, 'no RPG_DB: the new KV namespace answers');
+  assert.equal((await r.json()).rev, 3);
+  ok('GET /p falls back to CCARF_RPG_KV when RPG_DB is absent');
+}
+
+console.log('PASS ' + pass.length + ' groups');
+for (const p of pass) console.log('  ok  ' + p);
+console.log('\nAE points: ' + points.length + ' (kinds: ' + [...new Set(points.map((p) => p.blobs[1]))].join(', ') + ')');
