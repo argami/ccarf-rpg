@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 18:36 UTC -->
+<!-- build 2026-12-15 18:39 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -1593,6 +1593,7 @@ function crearMob(d){
   const mob = {
     g:root, ring, mixer, acts, el, boss:!!d.boss, zone:d.zone, castillo:!!d.castillo,
     id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,
+    clave: d.zone.id + ':' + (ZONE_MOBS[d.zone.id] || []).length,
     talla:d.h, pos:new THREE.Vector3(d.x,0,d.z), home:{x:d.x,z:d.z},
     terr:{x:d.x, z:d.z, r: 14}, poly: d.poly || null,
     wanderT: 1 + Math.random()*3, target:null,
@@ -2318,14 +2319,16 @@ function estadoActual(){
     pos: [Math.round(me.pos.x*100)/100, Math.round(me.pos.z*100)/100],
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
-    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten).map(m=>m.name)
+    // creatures are identified by instance key (zone:slot), never by name:
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
-function marcarVencidos(nombres){
-  if(!Array.isArray(nombres) || !nombres.length) return;
+function marcarVencidos(claves){
+  if(!Array.isArray(claves) || !claves.length) return;
   (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(nombres.indexOf(m.name) < 0) return;
+    if(m.beaten || !m.clave || claves.indexOf(m.clave) < 0) return;
     m.beaten = true; m.dead = true; m.aggro = false;
     if(m.g) m.g.visible = false;
     if(m.ring) m.ring.visible = false;
@@ -2633,7 +2636,16 @@ function aplicarPartida(st){
   } else {
     entrarAlReino(nombre);
   }
-  setTimeout(()=> marcarVencidos(st.vencidos), 1200);
+  // the marks ride the lazy loads for a bounded window; a key only matches its
+  // own creature, so zones that never load inside it are simply ignored
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
+  if(claves.length){
+    let intentos = 0;
+    const reloj = setInterval(()=>{
+      marcarVencidos(claves);
+      if(++intentos >= 12) clearInterval(reloj);
+    }, 600);
+  }
 }
 
 async function iniciarSesion(){
@@ -4790,6 +4802,12 @@ const PVP_RONDAS = 5, PVP_T = 12;
 let pvp = null;              // duel in progress
 let retoPend = null;         // challenge received, waiting for E
 
+// [P0#7] other players' names reach innerHTML (the log and the duel result):
+// escape any name that travels from the realm before painting it.
+function escHTML(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function pvpEnviar(o){
   try { if(wsReino && wsReino.readyState === 1) wsReino.send(JSON.stringify(o)); } catch(e) {}
 }
@@ -4843,7 +4861,7 @@ function pvpRecibe(d){
   }
   if(d.t === 'reto'){
     retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };
-    try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · <a data-acepta="1">aceptar</a>'); }catch(e){}
+    try{ logLinea('pvp', '[pvp] <b>' + escHTML(retoPend.nombre) + '</b> te reta · <a data-acepta="1">aceptar</a>'); }catch(e){}
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
@@ -4946,7 +4964,7 @@ function pvpFin(fin){
     ? '<b>empate.</b> nadie cede: sin premio.'
     : gane
       ? '<b>ganas el duelo.</b> +' + (fin.exp || 60) + ' experiencia, +' + (fin.coins || 5) + ' claudes.'
-      : '<b>pierdes el duelo.</b> ' + String((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
+      : '<b>pierdes el duelo.</b> ' + escHTML((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
   $('dOpts').innerHTML = '<button class="dopt" id="dClose" style="text-align:center">continuar</button>';
   $('dClose').onclick = ()=>{
     duelEl.classList.remove('on');
