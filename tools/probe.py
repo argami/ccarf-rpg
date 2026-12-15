@@ -13,6 +13,10 @@ and run left to right.
   --click X Y       clicks at screen coordinates (pointerdown + pointerup)
   --shot NAME       saves a capture to $SCRATCH/NAME.png (or to --out)
   --duel-close      closes the duel if one is open (so it does not cover the capture)
+  --offline ON|OFF  toggles Chromium's offline mode mid-run (save-outbox tests)
+  --reload          reloads the page and waits for the boot again (outbox flush)
+  --puts            counts PUT requests to the sync worker from the start and prints
+                    the running total on each --puts step (also one final line)
 
 Examples:
   # a single question
@@ -139,6 +143,12 @@ def main(argv):
     ap.add_argument("--click", nargs=2, action="append", metavar=("X", "Y"))
     ap.add_argument("--shot", action="append", default=[])
     ap.add_argument("--duel-close", action="store_true")
+    ap.add_argument("--offline", action="append", metavar="ON|OFF",
+                    help="toggles Chromium's offline mode mid-run (outbox tests)")
+    ap.add_argument("--reload", action="store_true",
+                    help="reload step: page reload + boot again (outbox flush)")
+    ap.add_argument("--puts", action="store_true",
+                    help="count PUT requests to the sync worker; each --puts step prints the total")
     ap.add_argument("--shot-boot", default=None, metavar="NAME",
                     help="captures the loading screen before entering")
     ap.add_argument("--code", default=None, metavar="CODE",
@@ -157,6 +167,10 @@ def main(argv):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a in ("--js", "--shot"):
             cola.append((a, [argv[i + 1]])); i += 2
+        elif a == "--offline":
+            cola.append((a, [argv[i + 1]])); i += 2
+        elif a in ("--reload", "--puts"):
+            cola.append((a, [])); i += 1
         else:
             i += 1
 
@@ -175,6 +189,15 @@ def main(argv):
                     "JSON.stringify({code:%r,rev:0,last:Date.now()}))" % args.code)
             errores = []
             pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
+            cuenta = [0]
+            if "--puts" in argv:      # every PUT to the player code endpoint writes one D1 row
+                def cuenta_put(req):
+                    try:
+                        if req.method == "PUT" and "/p/" in req.url:
+                            cuenta[0] += 1
+                    except Exception:
+                        pass
+                pg.on("request", cuenta_put)
             t0 = time.time()
             # with --shot-boot we do not wait for the load event: the module uses
             # top-level await and load fires once the portal is already visible
@@ -228,6 +251,19 @@ def main(argv):
                     ruta = os.path.join(args.out, vals[0] + ".png")
                     pg.screenshot(path=ruta)
                     print("[shot] " + ruta, flush=True)
+                elif nombre == "--offline":
+                    encendido = vals[0].lower() != "off"
+                    pg.context.set_offline(encendido)
+                    pg.wait_for_timeout(300)
+                    print("[offline] %s (navigator.onLine=%s)" % (
+                        "on" if encendido else "off",
+                        pg.evaluate("navigator.onLine")), flush=True)
+                elif nombre == "--reload":
+                    pg.reload(wait_until="load")
+                    boot(pg, quien)
+                    print("[reload] back in the game (%d PUTs so far)" % cuenta[0], flush=True)
+                elif nombre == "--puts":
+                    print("[puts] %d" % cuenta[0], flush=True)
 
             if args.duel_close:
                 try:
@@ -236,6 +272,8 @@ def main(argv):
                     pass
             if errores:
                 print("[JS errors] " + " | ".join(errores[:3]), flush=True)
+            if "--puts" in argv:
+                print("[puts] total %d" % cuenta[0], flush=True)
             b.close()
     finally:
         srv.terminate()
