@@ -96,7 +96,8 @@ function planZona(z){
 def _crear_mob(out):
     out = out.replace(
         "    name: MON_NAME[d.id], dom:d.zone.id, beaten:false,",
-        "    id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,", 1)
+        """    id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,
+    clave: d.zone.id + ':' + (ZONE_MOBS[d.zone.id] || []).length,""", 1)
     out = out.replace(
         "    terr:{x:d.x, z:d.z, r: 13 + (d.zone.id % 3)*3},",
         "    terr:{x:d.x, z:d.z, r: 14}, poly: d.poly || null,", 1)

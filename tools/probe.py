@@ -36,6 +36,7 @@ Startup options:
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -144,6 +145,8 @@ def main(argv):
     ap.add_argument("--code", default=None, metavar="CODE",
                     help="seeds a code into localStorage before loading "
                          "(tests the 'I already have a save' path)")
+    ap.add_argument("--log-put", action="store_true",
+                    help="prints the vencidos field of every GET/PUT /p/<code> seen")
 
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
@@ -175,6 +178,32 @@ def main(argv):
                     "JSON.stringify({code:%r,rev:0,last:Date.now()}))" % args.code)
             errores = []
             pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
+            if args.log_put:
+                def registrar_salida(req):
+                    try:
+                        if req.method.upper() == "PUT" and "/p/" in req.url:
+                            body = json.loads(req.post_data or "{}")
+                            pay = body.get("payload") or {}
+                            print("[put] code=%s rev=%s vencidos=%s" % (
+                                req.url.rsplit("/p/", 1)[-1], body.get("rev"),
+                                json.dumps(pay.get("vencidos"))), flush=True)
+                    except Exception as e:
+                        print("[put] unreadable: " + str(e)[:80], flush=True)
+
+                def registrar_entrada(resp):
+                    try:
+                        req = resp.request
+                        if req.method.upper() == "GET" and "/p/" in req.url and resp.status == 200:
+                            body = json.loads(resp.text() or "{}")
+                            pay = body.get("payload") or {}
+                            print("[get] code=%s rev=%s vencidos=%s" % (
+                                req.url.rsplit("/p/", 1)[-1], body.get("rev"),
+                                json.dumps(pay.get("vencidos"))), flush=True)
+                    except Exception:
+                        pass
+
+                pg.on("request", registrar_salida)
+                pg.on("response", registrar_entrada)
             t0 = time.time()
             # with --shot-boot we do not wait for the load event: the module uses
             # top-level await and load fires once the portal is already visible
