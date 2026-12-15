@@ -3,6 +3,10 @@
 If you fall with more than one creature on you, the duel is cut at once, the
 panel closes, the pending PvP challenge is voided and every pursuer lets go and
 steps away, so that waking up at the inn you are not still tied to anything.
+
+The wake-up at the inn is also the moment the punished state (half the health,
+back at the inn) is written to the save: `morir()` calls `guardarPartida()`
+right after the punishment is applied.
 """
 
 JS = r"""
@@ -55,6 +59,15 @@ def apply(out: str) -> str:
         "function morir(){\n  G.dead = true; G.inDuel = false;\n  duelEl.classList.remove('on');\n"
         "  cancelarCombates();   // falling cancels the fight and releases those harassing you",
         'llamada')
+    # the punished state (half HP, back at the inn) is the one that persists:
+    # the save fires the moment the punishment is applied, not when you fall
+    out = _sub(out,
+        "    toast2('despiertas en la posada con la mitad de la vida');\n"
+        "    setTimeout(()=>{ try{ abrirRevision(window.__rev); }catch(e){} }, 600);",
+        "    toast2('despiertas en la posada con la mitad de la vida');\n"
+        "    guardarPartida();   // half HP at the inn is saved at once, before any reload\n"
+        "    setTimeout(()=>{ try{ abrirRevision(window.__rev); }catch(e){} }, 600);",
+        'guardado')
     # hook so it can be tested
     out = _sub(out, "try { window.__dbg.pvp = {",
                "try { window.__dbg.cancelarCombates = cancelarCombates; window.__dbg.morir = morir; window.__dbg.pvp = {",
