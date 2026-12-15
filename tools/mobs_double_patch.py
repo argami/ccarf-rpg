@@ -72,6 +72,13 @@ def apply(out):
                       "const foePct = D.kind==='pvp' ? 100 : Math.min(100, D.aciertos / D.necesarias * 100);", 1)
     out = out.replace("if(D.i >= 3 || D.aciertos >= 2) terminar(D.aciertos >= 2 ? 'gana' : 'pierde');",
                       "if(D.i >= D.nPreg || D.aciertos >= D.necesarias) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');", 1)
+    # the twin inside agotado(): the first replace only caught the answer branch,
+    # so timing out against a one-question creature indexed past D.preguntas and
+    # preguntar() threw, leaving G.inDuel stuck with the card frozen
+    agotado_viejo = "if(D.i >= 3 || D.aciertos >= 2) terminar(D.aciertos >= 2 ? 'gana' : 'pierde');"
+    assert out.count(agotado_viejo) == 1, "ancla agotado: expected exactly one leftover hardcoded limit"
+    out = out.replace(agotado_viejo,
+                      "if(D.i >= D.nPreg || D.aciertos >= D.necesarias) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');", 1)
 
     # 4) the inns, much further back
     for a, b in (
