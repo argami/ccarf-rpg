@@ -4435,7 +4435,8 @@ function cerrarDuelo(res){
   document.body.classList.remove('induell');
   G.inDuel = false;
   if(res === 'muerte'){ morir(); return; }
-  if(ultimoMob){ apartarDelCombate(ultimoMob); ultimoMob = null; }
+  // winning keeps you in place: the creature has just died
+  if(ultimoMob){ if(res !== 'gana') apartarDelCombate(ultimoMob); ultimoMob = null; }
   toast2(res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
         : res==='escapa' ? 'escapas del combate' : 'empate');
   try{ abrirRevision(window.__rev); }catch(e){}
