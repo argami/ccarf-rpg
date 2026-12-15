@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 18:43 UTC -->
+<!-- build 2026-12-15 18:47 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -787,6 +787,64 @@ body:has(#confirm.on) #idioma{ display:none }
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+// ================= global errors: the last net =================
+// an exception nobody catches was a black screen with no signal at all.
+// From here both channels (uncaught error + unhandledrejection) report to
+// the Worker (`POST /err` with {kind, msg, stack, build, zona}), capped at
+// 10 per session so a hot loop cannot flood the sync. The reporter never
+// throws on its own and does not silence the console (onerror keeps the
+// default logging).
+const ERR_TAPA = 10;
+let errEnviados = 0;
+function zonaActual(){
+  try{
+    const z = zoneAt(me.pos.x, me.pos.z);
+    return (z && z.id != null) ? z.id : null;
+  }catch(e){ return null; }
+}
+function selloBuild(){
+  try{
+    // Chromium builds an implicit <head>: the <!-- build --> stamp lives
+    // there, with documentElement as the fallback
+    for(const lista of [document.head, document.documentElement]){
+      for(const n of lista.childNodes){
+        if(n.nodeType === 8 && /^\s*build\s/.test(n.data))
+          return n.data.replace(/^\s*build\s*/, '').trim();
+      }
+    }
+  }catch(e){}
+  return 'desconocido';
+}
+function informarError(kind, msg, stack){
+  if(errEnviados >= ERR_TAPA) return;
+  errEnviados++;
+  try{
+    let base;
+    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-sync.ccarflashcards.workers.dev'; }
+    fetch(base + '/err', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dev': devId() },
+      body: JSON.stringify({
+        kind: kind,
+        msg: String(msg || '').slice(0, 400),
+        stack: String(stack || '').slice(0, 1400),
+        build: selloBuild(),
+        zona: zonaActual()
+      }),
+      keepalive: true
+    }).catch(()=>{ /* offline stays quiet: the cap does not return */ });
+  }catch(e){ /* the reporter cannot break the game */ }
+}
+window.onerror = function(m, src, l, c, e){
+  informarError('error', m, (e && e.stack) ? e.stack : (src ? src + ':' + l + ':' + c : ''));
+};
+addEventListener('unhandledrejection', ev => {
+  const r = (ev && ev.reason !== undefined) ? ev.reason : '';
+  informarError('unhandledrejection',
+    (r && typeof r.message === 'string' && r.message) ? r.message : String(r).slice(0, 400),
+    (r && r.stack) ? r.stack : '');
+});
+
 
 
 // ================= language (es / en) =================
