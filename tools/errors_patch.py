@@ -50,7 +50,7 @@ function informarError(kind, msg, stack){
   errEnviados++;
   try{
     let base;
-    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-sync.ccarflashcards.workers.dev'; }
+    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-rpg-sync.ccarflashcards.workers.dev'; }
     fetch(base + '/err', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-dev': devId() },

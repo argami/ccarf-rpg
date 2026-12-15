@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 19:24 UTC -->
+<!-- build 2026-12-15 20:44 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -823,7 +823,7 @@ function informarError(kind, msg, stack){
   errEnviados++;
   try{
     let base;
-    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-sync.ccarflashcards.workers.dev'; }
+    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-rpg-sync.ccarflashcards.workers.dev'; }
     fetch(base + '/err', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-dev': devId() },
@@ -2351,7 +2351,7 @@ visBots(false);
 pintarAvatar();
 
 // ================= identity and saved game =================
-const RPGBASE = 'https://ccarf-sync.ccarflashcards.workers.dev';
+const RPGBASE = 'https://ccarf-rpg-sync.ccarflashcards.workers.dev';
 const SKEY = 'ccarf_rpg_sync_v1';      // { code, rev, last }
 const DEVKEY2 = 'ccarf_rpg_dev_v1';
 const OKEY = 'ccarf_rpg_outbox_v1';    // the save that did not make it up: { code, rev, ts, payload }

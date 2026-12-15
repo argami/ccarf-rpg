@@ -75,7 +75,7 @@ HTML = """<div id="gate">
 
 JS = r"""
 // ================= identity and saved game =================
-const RPGBASE = 'https://ccarf-sync.ccarflashcards.workers.dev';
+const RPGBASE = 'https://ccarf-rpg-sync.ccarflashcards.workers.dev';
 const SKEY = 'ccarf_rpg_sync_v1';      // { code, rev, last }
 const DEVKEY2 = 'ccarf_rpg_dev_v1';
 const OKEY = 'ccarf_rpg_outbox_v1';    // the save that did not make it up: { code, rev, ts, payload }
