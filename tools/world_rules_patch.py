@@ -96,7 +96,8 @@ function planZona(z){
 def _crear_mob(out):
     out = out.replace(
         "    name: MON_NAME[d.id], dom:d.zone.id, beaten:false,",
-        "    id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,", 1)
+        """    id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,
+    clave: d.zone.id + ':' + (ZONE_MOBS[d.zone.id] || []).length,""", 1)
     out = out.replace(
         "    terr:{x:d.x, z:d.z, r: 13 + (d.zone.id % 3)*3},",
         "    terr:{x:d.x, z:d.z, r: 14}, poly: d.poly || null,", 1)
@@ -228,10 +229,14 @@ def _bucle(out):
   // the state lives outside the frame: a let here would reset 60 times a second
   const E = (window.__enc = window.__enc || {
     dist: 0, meta: 120 + Math.random()*80, cool: 10, x: me.pos.x, z: me.pos.z });
-  E.x = me.pos.x; E.z = me.pos.z;
   function encuentrosTick(dt){
-    if(!jugando || G.inDuel || G.dead || tiendaAbierta) return;
-    E.dist += Math.hypot(me.pos.x - E.x, me.pos.z - E.z);
+    // paused (duel/dead/shop): do not measure, but keep the anchor on the player
+    if(!jugando || G.inDuel || G.dead || tiendaAbierta){ E.x = me.pos.x; E.z = me.pos.z; return; }
+    // the step is measured against the PREVIOUS frame's anchor, and the anchor is
+    // only overwritten after summing: re-syncing it at block entry made dist grow by 0
+    const paso = Math.hypot(me.pos.x - E.x, me.pos.z - E.z);
+    if(paso > 30){ E.x = me.pos.x; E.z = me.pos.z; return; }  // teleport: nobody walked that
+    E.dist += paso;
     E.x = me.pos.x; E.z = me.pos.z;
     if(E.cool > 0) E.cool -= dt;
     if(E.dist < E.meta || E.cool > 0) return;
@@ -254,16 +259,21 @@ def _bucle(out):
     const base = enCelda.length ? enCelda[Math.floor(Math.random()*enCelda.length)]
                : mobs.filter(m => listo(m) && m.dom === zona.id)[0];
     if(!base) return;
-    let spot = null, cercano = null;
+    // the spawn lands INSIDE the pursuit radius: with the aggro pre-set, a
+    // spawn past suelta (radio * 1.12 = 15.7 m) let go the next frame and
+    // never reached the player
+    let spot = null;
     for(let i=0;i<80 && !spot;i++){
-      const p = puntoLibre(base);
-      if(!p) break;
-      const dd = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
-      if(dd > 18 && dd < 26) spot = p;
-      else if(!cercano && dd > 12 && dd < 34) cercano = p;
+      // sample a ring around the player (10-15.5 m: inside the suelta bound,
+      // radio * 1.12 = 15.7 m, so the pre-set aggro holds next frame) and
+      // validate the point in the cell, the same rules puntoLibre applies
+      const a = Math.random()*Math.PI*2, r = 10 + Math.random()*5.5;
+      const x = me.pos.x + Math.cos(a)*r, z = me.pos.z + Math.sin(a)*r;
+      if(!enPoligono(x, z, base.poly)) continue;
+      if(enCiudad(x, z)) continue;
+      spot = {x, z};
     }
-    if(!spot) spot = cercano;                 // no ideal spot, the first reasonable one
-    if(!spot) return;
+    if(!spot) return;                          // better nothing than a spawn that cannot chase
     const antes = mobs.length;
     crearMob({zone: base.zone, id: base.id, boss: false, x: spot.x, z: spot.z,
               h: base.talla, poly: base.poly, sinLinea: true});

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 18:31 UTC -->
+<!-- build 2026-12-15 19:03 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -550,7 +550,59 @@ body:has(#repa.on) #idioma,
 body:has(#keys.on) #idioma,
 body:has(#confirm.on) #idioma{ display:none }
 @media (max-width:720px){ #idioma{ bottom:64px; right:10px } }
+
+/* ---------- startup gates: no-WebGL before three + no-JS ---------- */
+#noGL[hidden]{display:none}
+#noJS{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;
+      padding:24px;background:radial-gradient(120% 90% at 50% 0%,#141c26,#0a0d12 70%)}
+#noJS .ngb{width:min(520px,94vw);box-sizing:border-box;padding:22px 24px 20px;
+      background:linear-gradient(180deg,rgba(28,36,48,.96),rgba(14,19,26,.98));
+      border:1px solid rgba(200,162,74,.45);border-radius:12px;
+      box-shadow:0 24px 60px rgba(0,0,0,.6);color:#cfc4ab;font-size:13px;line-height:1.65}
+#noJS h2{margin:0 0 10px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;
+      color:#e2b95e;font-weight:600}
+#noJS p{margin:0 0 10px}
+#noJS b{color:#ecd9a5;font-weight:600}
+
 </style>
+<!-- startup gates: painted from plain HTML only, before any module import -->
+<div id="noGL" hidden><div class="ng">
+  <h2>este navegador no puede dibujar en 3d</h2>
+  <p>El Reino de las Cartas necesita <b>WebGL</b> y aquí está desactivado,
+  así que no hay manera de montar el mundo.</p>
+  <ol>
+    <li>Activa la <b>aceleración por hardware</b> en los ajustes del navegador
+        y vuelve a abrir esta página.</li>
+    <li>En Chrome o Edge: <code>chrome://settings/system</code>
+        → «Usar gráficos acelerados cuando estén disponibles».</li>
+    <li>Si estás en un escritorio remoto, una máquina virtual o con los
+        controladores gráficos bloqueados, prueba en otro equipo.</li>
+    <li>En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».</li>
+  </ol>
+</div></div>
+<noscript>
+<div id="noJS"><div class="ngb">
+  <h2>este juego necesita javascript</h2>
+  <p><b>El Reino de las Cartas</b> es un RPG de arena en 3D que corre en tu navegador:
+  recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.</p>
+  <p>Para arrancar necesita <b>JavaScript</b> activado y un navegador con soporte de <b>WebGL</b>.</p>
+  <p>Activa JavaScript en este sitio y recarga la página para entrar al reino.</p>
+</div></div>
+</noscript>
+<script>
+// pre-three gate: with WebGL missing the notice paints before any module import
+(function(){
+  const g = document.getElementById('noGL');
+  if(!g) return;
+  try{
+    const c = document.createElement('canvas');
+    const ok = window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'));
+    if(ok) g.remove();
+    else g.hidden = false;
+  }
+  catch(e){ g.hidden = false; }
+})();
+</script>
 
 
 <div id="load"><div class="ldin"><b>El Reino de las Cartas</b><span id="ldTxt">cargando el mundo</span><i class="ldbar"><u></u></i></div></div>
@@ -735,6 +787,64 @@ body:has(#confirm.on) #idioma{ display:none }
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+// ================= global errors: the last net =================
+// an exception nobody catches was a black screen with no signal at all.
+// From here both channels (uncaught error + unhandledrejection) report to
+// the Worker (`POST /err` with {kind, msg, stack, build, zona}), capped at
+// 10 per session so a hot loop cannot flood the sync. The reporter never
+// throws on its own and does not silence the console (onerror keeps the
+// default logging).
+const ERR_TAPA = 10;
+let errEnviados = 0;
+function zonaActual(){
+  try{
+    const z = zoneAt(me.pos.x, me.pos.z);
+    return (z && z.id != null) ? z.id : null;
+  }catch(e){ return null; }
+}
+function selloBuild(){
+  try{
+    // Chromium builds an implicit <head>: the <!-- build --> stamp lives
+    // there, with documentElement as the fallback
+    for(const lista of [document.head, document.documentElement]){
+      for(const n of lista.childNodes){
+        if(n.nodeType === 8 && /^\s*build\s/.test(n.data))
+          return n.data.replace(/^\s*build\s*/, '').trim();
+      }
+    }
+  }catch(e){}
+  return 'desconocido';
+}
+function informarError(kind, msg, stack){
+  if(errEnviados >= ERR_TAPA) return;
+  errEnviados++;
+  try{
+    let base;
+    try{ base = RPGBASE; }catch(e){ base = 'https://ccarf-sync.ccarflashcards.workers.dev'; }
+    fetch(base + '/err', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dev': devId() },
+      body: JSON.stringify({
+        kind: kind,
+        msg: String(msg || '').slice(0, 400),
+        stack: String(stack || '').slice(0, 1400),
+        build: selloBuild(),
+        zona: zonaActual()
+      }),
+      keepalive: true
+    }).catch(()=>{ /* offline stays quiet: the cap does not return */ });
+  }catch(e){ /* the reporter cannot break the game */ }
+}
+window.onerror = function(m, src, l, c, e){
+  informarError('error', m, (e && e.stack) ? e.stack : (src ? src + ':' + l + ':' + c : ''));
+};
+addEventListener('unhandledrejection', ev => {
+  const r = (ev && ev.reason !== undefined) ? ev.reason : '';
+  informarError('unhandledrejection',
+    (r && typeof r.message === 'string' && r.message) ? r.message : String(r).slice(0, 400),
+    (r && r.stack) ? r.stack : '');
+});
+
 
 
 // ================= language (es / en) =================
@@ -1541,6 +1651,7 @@ function crearMob(d){
   const mob = {
     g:root, ring, mixer, acts, el, boss:!!d.boss, zone:d.zone, castillo:!!d.castillo,
     id: d.id, name: MON_NAME[d.id], dom:d.zone.id, beaten:false,
+    clave: d.zone.id + ':' + (ZONE_MOBS[d.zone.id] || []).length,
     talla:d.h, pos:new THREE.Vector3(d.x,0,d.z), home:{x:d.x,z:d.z},
     terr:{x:d.x, z:d.z, r: 14}, poly: d.poly || null,
     wanderT: 1 + Math.random()*3, target:null,
@@ -2205,6 +2316,7 @@ pintarAvatar();
 const RPGBASE = 'https://ccarf-sync.ccarflashcards.workers.dev';
 const SKEY = 'ccarf_rpg_sync_v1';      // { code, rev, last }
 const DEVKEY2 = 'ccarf_rpg_dev_v1';
+const OKEY = 'ccarf_rpg_outbox_v1';    // the save that did not make it up: { code, rev, ts, payload }
 const ALF = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32, without I L O U
 
 function devId(){
@@ -2220,6 +2332,20 @@ function devId(){
 }
 function leerSync(){ try{ return JSON.parse(localStorage.getItem(SKEY)||'null'); }catch(e){ return null; } }
 function escribirSync(o){ try{ localStorage.setItem(SKEY, JSON.stringify(o)); }catch(e){} }
+
+// ---------------- outbox ----------------
+// One slot for the save that could not go up (network down at the moment of
+// writing). At the next boot, or the moment the network comes back, it starts
+// the same upload path as a live save.
+function outboxPoner(payload){
+  try{
+    const s = leerSync();
+    if(!s || !s.code) return;
+    localStorage.setItem(OKEY, JSON.stringify({ code: s.code, rev: s.rev || 0, ts: Date.now(), payload }));
+  }catch(e){}
+}
+function outboxLeer(){ try{ return JSON.parse(localStorage.getItem(OKEY) || 'null'); }catch(e){ return null; } }
+function outboxQuitar(){ try{ localStorage.removeItem(OKEY); }catch(e){} }
 
 function codigoNuevo(){
   const b = crypto.getRandomValues(new Uint8Array(10));
@@ -2266,14 +2392,16 @@ function estadoActual(){
     pos: [Math.round(me.pos.x*100)/100, Math.round(me.pos.z*100)/100],
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
-    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten).map(m=>m.name)
+    // creatures are identified by instance key (zone:slot), never by name:
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
-function marcarVencidos(nombres){
-  if(!Array.isArray(nombres) || !nombres.length) return;
+function marcarVencidos(claves){
+  if(!Array.isArray(claves) || !claves.length) return;
   (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(nombres.indexOf(m.name) < 0) return;
+    if(m.beaten || !m.clave || claves.indexOf(m.clave) < 0) return;
     m.beaten = true; m.dead = true; m.aggro = false;
     if(m.g) m.g.visible = false;
     if(m.ring) m.ring.visible = false;
@@ -2284,23 +2412,56 @@ function marcarVencidos(nombres){
 // ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
+let reintentoTras = 0;             // real storage failure: no save attempt before this
+const RETRASO_FALLO = 15000;       // backoff window
+let actividad = 0;          // last input of the player, to stretch the cadence
+let hashEnviado = null;     // signature of the payload the last write left on the server
+// The volatile ts does not count: two builds of the same state must have the
+// same signature, or an idle player with the mouse moved would still write.
+function firmaDe(payload){
+  const copia = Object.assign({}, payload);
+  delete copia.ts;
+  return JSON.stringify(copia);
+}
 
-async function guardarPartida(keepalive){
+async function guardarPartida(keepalive, payloadPreparado){
   const s = leerSync();
   if(!s || !s.code) return;
+  if(Date.now() < reintentoTras) return;   // real failure: back off, the next cycle retries
   if(guardando){ guardarPendiente = true; return; }
   guardando = true;
+  let payload = null;
   try{
-    const payload = estadoActual();
+    payload = payloadPreparado || estadoActual();
+    const firma = firmaDe(payload);
+    if(firma === hashEnviado){            // nothing changed since the last write
+      sucio = false;
+      const ob = outboxLeer();
+      if(ob && ob.code === s.code && firmaDe(ob.payload) === firma) outboxQuitar();
+      return;
+    }
+    if(!payloadPreparado && !navigator.onLine){   // the copy is staged now, at the next boot it goes up
+      outboxPoner(payload);
+      ultimoEnvio = Date.now();
+      return;
+    }
     let r = await subirPartida(s.code, s.rev || 0, payload, keepalive);
     if(r.conflicto){                      // another tab/device wrote: it re-attaches
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
+    if(r.conflicto) return;   // a second 409 in a row: nothing was written, sucio stays on
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
-    ultimoEnvio = Date.now(); sucio = false;
+    ultimoEnvio = Date.now(); sucio = false; reintentoTras = 0;
+    hashEnviado = firma;
+    outboxQuitar();
   }catch(e){
-    // offline: retried on the next cycle, the game is not lost
+    // real failure (network or the Worker answering 5xx): the copy waits in
+    // the outbox for the next boot or for the next time the network comes
+    // back, and the next cycle waits out the backoff window
+    ultimoEnvio = Date.now();
+    reintentoTras = Date.now() + RETRASO_FALLO;
+    if(payload && !payloadPreparado) outboxPoner(payload);
   }finally{
     guardando = false;
     if(guardarPendiente){ guardarPendiente = false; guardarPartida(); }
@@ -2316,22 +2477,67 @@ function asegurarCodigo(){
   mostrarCodigo(code);
   return code;
 }
-// everything that changes the game goes through here
-['pointerdown','keyup'].forEach(ev => addEventListener(ev, ()=>{ if(jugando) marcarSucio(); }, true));
-// The free KV quota is 1,000 writes a day for the WHOLE account.
-// At 6 s per save, a single game used it up in 1 h 40 and left
-// saving until the flashcards: now every 60 s (1,000 writes = ~16 h of
-// game) and the save is forced on levelling up, on dying and on exit.
-const CADA_GUARDADO = 60000;
-setInterval(()=>{ if(jugando && sucio) guardarPartida(); }, CADA_GUARDADO);
+// everything that changes the game goes through here; input also keeps the
+// adaptive cadence in its "playing" tier
+['pointerdown','keydown','keyup'].forEach(ev => addEventListener(ev, ()=>{
+  if(jugando){ actividad = Date.now(); marcarSucio(); }
+}, true));
+// The shared D1 quota is 100,000 written rows a day for the WHOLE account and
+// the flashcard decks write into it too. Two levers keep a player far from
+// it: write only when the payload changed (an idle player produces zero new
+// rows) and stretch the cadence to five minutes while the player does nothing.
+const CADA_GUARDADO = 60000;            // playing: at most one write a minute
+const CADA_PAUSA = 60000 * 5;           // idle: no more often than one in five
+const ACTIVIDAD_VIVA = CADA_GUARDADO * 2;   // input in the last two minutes: playing
+// the outbox goes up through the same path as a live save: same rev handling,
+// same single-flight guard, so a pending copy never writes twice
+async function enviarOutbox(){
+  const ob = outboxLeer();
+  if(!ob || !ob.payload) return;
+  const s = leerSync();
+  if(!s || !s.code || ob.code !== s.code){ outboxQuitar(); return; }   // another character
+  await guardarPartida(false, ob.payload);
+}
+function tickGuardado(){
+  if(!jugando || !sucio) return;
+  const debido = (Date.now() - actividad < ACTIVIDAD_VIVA) ? CADA_GUARDADO : CADA_PAUSA;
+  if(Date.now() - ultimoEnvio >= debido) guardarPartida();
+}
+setInterval(tickGuardado, 10000);
 addEventListener('pagehide', ()=>{ if(jugando) guardarPartida(true); });
 addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden' && jugando) guardarPartida(true); });
+addEventListener('online', ()=>{ if(jugando){ enviarOutbox(); guardarPartida(); } });
 
 // ---------------- other players (live presence) ----------------
-// One room per domain in the Worker. Here only what arrives is drawn.
+// One room in the Worker. First the token proves who we are (hola); the room
+// answers 'yo' and from then on only what arrives is drawn.
 const remotos = new Map();       // ephemeral id -> remote player
 const cachePj = new Map();       // character -> glb promise (loaded once)
 let wsReino = null, wsEspera = 0, reinoProx = 0, miIdReino = null;
+
+// the room's proof of possession ([P0#18]): keyed by code, kept in its own
+// store so it never travels inside the save payload
+function tokenReino(code){
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  return t && t[code] || '';
+}
+function guardarTokenReino(code, tok){
+  if(!code || !tok) return;
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  t = t || {};
+  t[code] = tok;
+  try{ localStorage['ccarf_reino_tok'] = JSON.stringify(t); }catch(e){}
+}
+function borrarTokenReino(code){
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  if(t && t[code]){
+    delete t[code];
+    try{ localStorage['ccarf_reino_tok'] = JSON.stringify(t); }catch(e){}
+  }
+}
 
 function escalaAltura(a){ return a === 'bajo' ? .9 : a === 'alto' ? 1.1 : 1; }
 function modeloDe(id){
@@ -2416,6 +2622,7 @@ function reinoEnviar(ws){
 function reinoCerrar(){
   const w = wsReino;
   wsReino = null;
+  miIdReino = null;                  // next connection proofs from zero
   remotos.forEach((pl, id)=> quitarRemoto(id));
   if(w){ try{ w.close(); }catch(e){} }
 }
@@ -2436,11 +2643,20 @@ function reinoConectar(){
   wsReino = ws;
   ws.onopen = ()=>{
     wsEspera = 0;
-    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code })); }catch(e){}   // the whole identity rides the first message, never the URL
+    // one first message carries the whole identity and the proof
+    // ([P0#17]+[P0#18]): the code never rides the URL, and the token — empty
+    // when this browser never claimed the code (the room mints then and
+    // hands it back) — proves possession.
+    try{ ws.send(JSON.stringify({ t: 'hola', c: s.code, tok: tokenReino(s.code) })); }catch(e){}
   };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
-    if(d.t === 'yo'){ miIdReino = d.id; return; }
+    if(!miIdReino && d.t !== 'yo') return;      // before the proof grants an id, nothing draws
+    if(d.t === 'yo'){
+      miIdReino = d.id;
+      if(d.tok) guardarTokenReino(s.code, d.tok);   // minted: keep it out of the save
+      return;
+    }
     if(d.id && d.id === miIdReino){          // it is me: I never draw myself
       if(d.t === 'bye') quitarRemoto(d.id);
       return;
@@ -2456,12 +2672,16 @@ function reinoConectar(){
     }
     else if(d.t === 'bye') quitarRemoto(d.id);
   };
-  ws.onclose = ()=>{
+  ws.onclose = ev=>{
     if(wsReino !== ws) return;
     wsReino = null;
     remotos.forEach((pl, id)=> quitarRemoto(id));
     if(!jugando) return;
     wsEspera = Math.min(15000, wsEspera ? wsEspera * 2 : 1000);
+    if(ev && ev.code === 4001){              // refused: the token was not honoured
+      borrarTokenReino(s.code);              // next try re-claims fresh
+      wsEspera = 20000;                      // and stays away: the room is not ours to hammer
+    }
     setTimeout(()=>{ if(jugando && !wsReino) reinoConectar(); }, wsEspera);
   };
   ws.onerror = ()=>{ try{ ws.close(); }catch(e){} };
@@ -2473,7 +2693,8 @@ function reinoTick(dt){
   if(!wsReino && !wsEspera && performance.now() > reinoProx) reinoConectar();
 
   const ahora = performance.now();
-  if(wsReino && wsReino.readyState === 1 && ahora - reinoProx > 200){
+  // we only speak after the room granted our identity ('yo')
+  if(miIdReino && wsReino && wsReino.readyState === 1 && ahora - reinoProx > 200){
     reinoProx = ahora;
     reinoEnviar(wsReino);
   }
@@ -2561,6 +2782,9 @@ async function entrarConCodigo(texto){
 
 // ---------------- boot ----------------
 function aplicarPartida(st){
+  // what the server just gave us is already there: an identical first save
+  // must not be written back (hashEnviado starts with the loaded payload)
+  try{ hashEnviado = firmaDe(st || {}); }catch(e){}
   if(st.personaje && PERSONAJES.some(p=>p.id === st.personaje)) personajeElegido = st.personaje;
   if(st.altura) alturaElegida = st.altura;
   if(st.zona) zonaElegida = st.zona;
@@ -2583,7 +2807,16 @@ function aplicarPartida(st){
   } else {
     entrarAlReino(nombre);
   }
-  setTimeout(()=> marcarVencidos(st.vencidos), 1200);
+  // the marks ride the lazy loads for a bounded window; a key only matches its
+  // own creature, so zones that never load inside it are simply ignored
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
+  if(claves.length){
+    let intentos = 0;
+    const reloj = setInterval(()=>{
+      marcarVencidos(claves);
+      if(++intentos >= 12) clearInterval(reloj);
+    }, 600);
+  }
 }
 
 async function iniciarSesion(){
@@ -2593,6 +2826,7 @@ async function iniciarSesion(){
   // loading cannot spin forever
   const perro = setTimeout(()=>{ if(!jugando) abrirGate(); }, 8000);
   if(s && s.code){
+    await enviarOutbox();   // the save left pending goes up before anything else
     try{
       const r = await bajarPartida(s.code);
       if(r.existe){
@@ -2625,6 +2859,14 @@ async function iniciarSesion(){
   };
 })();
 iniciarSesion();
+// test hook: the arm reads the save state and the outbox (no live handles)
+window.__save = {
+  estado: ()=>({ sucio, guardando, ultimoEnvio, actividad, online: navigator.onLine }),
+  outbox: ()=>outboxLeer(),
+  firma: ()=>(typeof me !== 'undefined' && jugando) ? firmaDe(estadoActual()) : null,
+  stage: (payload)=>outboxPoner(payload),
+  enviar: ()=>enviarOutbox()
+};
 
 // ---------------- entry
 const keys = {};
@@ -3674,10 +3916,14 @@ function vigiaTick(){
   // the state lives outside the frame: a let here would reset 60 times a second
   const E = (window.__enc = window.__enc || {
     dist: 0, meta: 120 + Math.random()*80, cool: 10, x: me.pos.x, z: me.pos.z });
-  E.x = me.pos.x; E.z = me.pos.z;
   function encuentrosTick(dt){
-    if(!jugando || G.inDuel || G.dead || tiendaAbierta) return;
-    E.dist += Math.hypot(me.pos.x - E.x, me.pos.z - E.z);
+    // paused (duel/dead/shop): do not measure, but keep the anchor on the player
+    if(!jugando || G.inDuel || G.dead || tiendaAbierta){ E.x = me.pos.x; E.z = me.pos.z; return; }
+    // the step is measured against the PREVIOUS frame's anchor, and the anchor is
+    // only overwritten after summing: re-syncing it at block entry made dist grow by 0
+    const paso = Math.hypot(me.pos.x - E.x, me.pos.z - E.z);
+    if(paso > 30){ E.x = me.pos.x; E.z = me.pos.z; return; }  // teleport: nobody walked that
+    E.dist += paso;
     E.x = me.pos.x; E.z = me.pos.z;
     if(E.cool > 0) E.cool -= dt;
     if(E.dist < E.meta || E.cool > 0) return;
@@ -3700,16 +3946,21 @@ function vigiaTick(){
     const base = enCelda.length ? enCelda[Math.floor(Math.random()*enCelda.length)]
                : mobs.filter(m => listo(m) && m.dom === zona.id)[0];
     if(!base) return;
-    let spot = null, cercano = null;
+    // the spawn lands INSIDE the pursuit radius: with the aggro pre-set, a
+    // spawn past suelta (radio * 1.12 = 15.7 m) let go the next frame and
+    // never reached the player
+    let spot = null;
     for(let i=0;i<80 && !spot;i++){
-      const p = puntoLibre(base);
-      if(!p) break;
-      const dd = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
-      if(dd > 18 && dd < 26) spot = p;
-      else if(!cercano && dd > 12 && dd < 34) cercano = p;
+      // sample a ring around the player (10-15.5 m: inside the suelta bound,
+      // radio * 1.12 = 15.7 m, so the pre-set aggro holds next frame) and
+      // validate the point in the cell, the same rules puntoLibre applies
+      const a = Math.random()*Math.PI*2, r = 10 + Math.random()*5.5;
+      const x = me.pos.x + Math.cos(a)*r, z = me.pos.z + Math.sin(a)*r;
+      if(!enPoligono(x, z, base.poly)) continue;
+      if(enCiudad(x, z)) continue;
+      spot = {x, z};
     }
-    if(!spot) spot = cercano;                 // no ideal spot, the first reasonable one
-    if(!spot) return;
+    if(!spot) return;                          // better nothing than a spawn that cannot chase
     const antes = mobs.length;
     crearMob({zone: base.zone, id: base.id, boss: false, x: spot.x, z: spot.z,
               h: base.talla, poly: base.poly, sinLinea: true});
@@ -4326,7 +4577,8 @@ function cerrarDuelo(res){
   document.body.classList.remove('induell');
   G.inDuel = false;
   if(res === 'muerte'){ morir(); return; }
-  if(ultimoMob){ apartarDelCombate(ultimoMob); ultimoMob = null; }
+  // winning keeps you in place: the creature has just died
+  if(ultimoMob){ if(res !== 'gana') apartarDelCombate(ultimoMob); ultimoMob = null; }
   toast2(res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
         : res==='escapa' ? 'escapas del combate' : 'empate');
   try{ abrirRevision(window.__rev); }catch(e){}
@@ -4740,6 +4992,12 @@ const PVP_RONDAS = 5, PVP_T = 12;
 let pvp = null;              // duel in progress
 let retoPend = null;         // challenge received, waiting for E
 
+// [P0#7] other players' names reach innerHTML (the log and the duel result):
+// escape any name that travels from the realm before painting it.
+function escHTML(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function pvpEnviar(o){
   try { if(wsReino && wsReino.readyState === 1) wsReino.send(JSON.stringify(o)); } catch(e) {}
 }
@@ -4793,7 +5051,7 @@ function pvpRecibe(d){
   }
   if(d.t === 'reto'){
     retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };
-    try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · <a data-acepta="1">aceptar</a>'); }catch(e){}
+    try{ logLinea('pvp', '[pvp] <b>' + escHTML(retoPend.nombre) + '</b> te reta · <a data-acepta="1">aceptar</a>'); }catch(e){}
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
@@ -4896,7 +5154,7 @@ function pvpFin(fin){
     ? '<b>empate.</b> nadie cede: sin premio.'
     : gane
       ? '<b>ganas el duelo.</b> +' + (fin.exp || 60) + ' experiencia, +' + (fin.coins || 5) + ' claudes.'
-      : '<b>pierdes el duelo.</b> ' + String((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
+      : '<b>pierdes el duelo.</b> ' + escHTML((d && d.nombres[d.otro]) || 'el rival') + ' se lleva la experiencia.';
   $('dOpts').innerHTML = '<button class="dopt" id="dClose" style="text-align:center">continuar</button>';
   $('dClose').onclick = ()=>{
     duelEl.classList.remove('on');

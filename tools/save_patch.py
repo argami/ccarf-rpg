@@ -6,8 +6,11 @@ the save comes down from the Worker (`/p/<code>`) and you enter where you left
 off. Without one, character creation makes a new code —same Crockford alphabet
 and same XXXXX-XXXXX format as the flashcards— and shows it a single time.
 
-The state is written every few seconds if there are changes, and one last time
-on `pagehide` with keepalive so you do not lose your spot when the tab closes.
+The state is written only when it changed and only up to once a minute while
+you play; idle, the cadence stretches to five minutes. A write that cannot go
+up waits in a localStorage outbox and goes up on the next boot or when the
+network returns. `pagehide` still forces one last keepalive write so closing
+the tab does not lose the current spot.
 """
 
 CSS = """  /* ---------- portal: player code ---------- */
@@ -75,6 +78,7 @@ JS = r"""
 const RPGBASE = 'https://ccarf-sync.ccarflashcards.workers.dev';
 const SKEY = 'ccarf_rpg_sync_v1';      // { code, rev, last }
 const DEVKEY2 = 'ccarf_rpg_dev_v1';
+const OKEY = 'ccarf_rpg_outbox_v1';    // the save that did not make it up: { code, rev, ts, payload }
 const ALF = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32, without I L O U
 
 function devId(){
@@ -90,6 +94,20 @@ function devId(){
 }
 function leerSync(){ try{ return JSON.parse(localStorage.getItem(SKEY)||'null'); }catch(e){ return null; } }
 function escribirSync(o){ try{ localStorage.setItem(SKEY, JSON.stringify(o)); }catch(e){} }
+
+// ---------------- outbox ----------------
+// One slot for the save that could not go up (network down at the moment of
+// writing). At the next boot, or the moment the network comes back, it starts
+// the same upload path as a live save.
+function outboxPoner(payload){
+  try{
+    const s = leerSync();
+    if(!s || !s.code) return;
+    localStorage.setItem(OKEY, JSON.stringify({ code: s.code, rev: s.rev || 0, ts: Date.now(), payload }));
+  }catch(e){}
+}
+function outboxLeer(){ try{ return JSON.parse(localStorage.getItem(OKEY) || 'null'); }catch(e){ return null; } }
+function outboxQuitar(){ try{ localStorage.removeItem(OKEY); }catch(e){} }
 
 function codigoNuevo(){
   const b = crypto.getRandomValues(new Uint8Array(10));
@@ -136,14 +154,16 @@ function estadoActual(){
     pos: [Math.round(me.pos.x*100)/100, Math.round(me.pos.z*100)/100],
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
-    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten).map(m=>m.name)
+    // creatures are identified by instance key (zone:slot), never by name:
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
-function marcarVencidos(nombres){
-  if(!Array.isArray(nombres) || !nombres.length) return;
+function marcarVencidos(claves){
+  if(!Array.isArray(claves) || !claves.length) return;
   (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(nombres.indexOf(m.name) < 0) return;
+    if(m.beaten || !m.clave || claves.indexOf(m.clave) < 0) return;
     m.beaten = true; m.dead = true; m.aggro = false;
     if(m.g) m.g.visible = false;
     if(m.ring) m.ring.visible = false;
@@ -154,23 +174,56 @@ function marcarVencidos(nombres){
 // ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
+let reintentoTras = 0;             // real storage failure: no save attempt before this
+const RETRASO_FALLO = 15000;       // backoff window
+let actividad = 0;          // last input of the player, to stretch the cadence
+let hashEnviado = null;     // signature of the payload the last write left on the server
+// The volatile ts does not count: two builds of the same state must have the
+// same signature, or an idle player with the mouse moved would still write.
+function firmaDe(payload){
+  const copia = Object.assign({}, payload);
+  delete copia.ts;
+  return JSON.stringify(copia);
+}
 
-async function guardarPartida(keepalive){
+async function guardarPartida(keepalive, payloadPreparado){
   const s = leerSync();
   if(!s || !s.code) return;
+  if(Date.now() < reintentoTras) return;   // real failure: back off, the next cycle retries
   if(guardando){ guardarPendiente = true; return; }
   guardando = true;
+  let payload = null;
   try{
-    const payload = estadoActual();
+    payload = payloadPreparado || estadoActual();
+    const firma = firmaDe(payload);
+    if(firma === hashEnviado){            // nothing changed since the last write
+      sucio = false;
+      const ob = outboxLeer();
+      if(ob && ob.code === s.code && firmaDe(ob.payload) === firma) outboxQuitar();
+      return;
+    }
+    if(!payloadPreparado && !navigator.onLine){   // the copy is staged now, at the next boot it goes up
+      outboxPoner(payload);
+      ultimoEnvio = Date.now();
+      return;
+    }
     let r = await subirPartida(s.code, s.rev || 0, payload, keepalive);
     if(r.conflicto){                      // another tab/device wrote: it re-attaches
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
+    if(r.conflicto) return;   // a second 409 in a row: nothing was written, sucio stays on
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
-    ultimoEnvio = Date.now(); sucio = false;
+    ultimoEnvio = Date.now(); sucio = false; reintentoTras = 0;
+    hashEnviado = firma;
+    outboxQuitar();
   }catch(e){
-    // offline: retried on the next cycle, the game is not lost
+    // real failure (network or the Worker answering 5xx): the copy waits in
+    // the outbox for the next boot or for the next time the network comes
+    // back, and the next cycle waits out the backoff window
+    ultimoEnvio = Date.now();
+    reintentoTras = Date.now() + RETRASO_FALLO;
+    if(payload && !payloadPreparado) outboxPoner(payload);
   }finally{
     guardando = false;
     if(guardarPendiente){ guardarPendiente = false; guardarPartida(); }
@@ -178,14 +231,31 @@ async function guardarPartida(keepalive){
 }
 
 function marcarSucio(){ sucio = true; }
-// The free KV quota is 1,000 writes a day for the WHOLE account.
-// At 6 s per save, a single game used it up in 1 h 40 and left
-// saving until the flashcards: now every 60 s (1,000 writes = ~16 h of
-// game) and the save is forced on levelling up, on dying and on exit.
-const CADA_GUARDADO = 60000;
-setInterval(()=>{ if(jugando && sucio) guardarPartida(); }, CADA_GUARDADO);
+// The shared D1 quota is 100,000 written rows a day for the WHOLE account and
+// the flashcard decks write into it too. Two levers keep a player far from
+// it: write only when the payload changed (an idle player produces zero new
+// rows) and stretch the cadence to five minutes while the player does nothing.
+const CADA_GUARDADO = 60000;            // playing: at most one write a minute
+const CADA_PAUSA = 60000 * 5;           // idle: no more often than one in five
+const ACTIVIDAD_VIVA = CADA_GUARDADO * 2;   // input in the last two minutes: playing
+// the outbox goes up through the same path as a live save: same rev handling,
+// same single-flight guard, so a pending copy never writes twice
+async function enviarOutbox(){
+  const ob = outboxLeer();
+  if(!ob || !ob.payload) return;
+  const s = leerSync();
+  if(!s || !s.code || ob.code !== s.code){ outboxQuitar(); return; }   // another character
+  await guardarPartida(false, ob.payload);
+}
+function tickGuardado(){
+  if(!jugando || !sucio) return;
+  const debido = (Date.now() - actividad < ACTIVIDAD_VIVA) ? CADA_GUARDADO : CADA_PAUSA;
+  if(Date.now() - ultimoEnvio >= debido) guardarPartida();
+}
+setInterval(tickGuardado, 10000);
 addEventListener('pagehide', ()=>{ if(jugando) guardarPartida(true); });
 addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden' && jugando) guardarPartida(true); });
+addEventListener('online', ()=>{ if(jugando){ enviarOutbox(); guardarPartida(); } });
 
 // ---------------- portal ----------------
 function mostrarCodigo(code){
@@ -240,6 +310,9 @@ async function entrarConCodigo(texto){
 
 // ---------------- boot ----------------
 function aplicarPartida(st){
+  // what the server just gave us is already there: an identical first save
+  // must not be written back (hashEnviado starts with the loaded payload)
+  try{ hashEnviado = firmaDe(st || {}); }catch(e){}
   if(st.personaje && PERSONAJES.some(p=>p.id === st.personaje)) personajeElegido = st.personaje;
   if(st.altura) alturaElegida = st.altura;
   if(st.zona) zonaElegida = st.zona;
@@ -262,12 +335,22 @@ function aplicarPartida(st){
   } else {
     entrarAlReino(nombre);
   }
-  setTimeout(()=> marcarVencidos(st.vencidos), 1200);
+  // the marks ride the lazy loads for a bounded window; a key only matches its
+  // own creature, so zones that never load inside it are simply ignored
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
+  if(claves.length){
+    let intentos = 0;
+    const reloj = setInterval(()=>{
+      marcarVencidos(claves);
+      if(++intentos >= 12) clearInterval(reloj);
+    }, 600);
+  }
 }
 
 async function iniciarSesion(){
   const s = leerSync();
   if(s && s.code){
+    await enviarOutbox();   // the save left pending goes up before anything else
     try{
       const r = await bajarPartida(s.code);
       if(r.existe){
@@ -300,6 +383,14 @@ GATE_WIRING = """
   };
 })();
 iniciarSesion();
+// test hook: the arm reads the save state and the outbox (no live handles)
+window.__save = {
+  estado: ()=>({ sucio, guardando, ultimoEnvio, actividad, online: navigator.onLine }),
+  outbox: ()=>outboxLeer(),
+  firma: ()=>(typeof me !== 'undefined' && jugando) ? firmaDe(estadoActual()) : null,
+  stage: (payload)=>outboxPoner(payload),
+  enviar: ()=>enviarOutbox()
+};
 """
 
 
@@ -393,7 +484,10 @@ function asegurarCodigo(){
   mostrarCodigo(code);
   return code;
 }
-// everything that changes the game goes through here
-['pointerdown','keyup'].forEach(ev => addEventListener(ev, ()=>{ if(jugando) marcarSucio(); }, true));""", "asegurarCodigo")
+// everything that changes the game goes through here; input also keeps the
+// adaptive cadence in its "playing" tier
+['pointerdown','keydown','keyup'].forEach(ev => addEventListener(ev, ()=>{
+  if(jugando){ actividad = Date.now(); marcarSucio(); }
+}, true));""", "asegurarCodigo")
 
     return out
