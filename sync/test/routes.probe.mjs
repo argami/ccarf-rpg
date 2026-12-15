@@ -151,7 +151,7 @@ const ok = (label) => pass.push(label);
   assert.equal(empty.status, 404);
   assert.deepEqual(await jsonOf(empty), { error: 'empty' });
 
-  const created = await PUT('/p/' + CODE, { rev: 0, payload: { lvl: 1, nombre: 'ANA' } });
+  const created = await PUT('/p/' + CODE, { rev: 0, payload: { lvl: 1, nombre: 'ANA', zona: '2' } });
   assert.equal(created.status, 200);
   assert.equal((await jsonOf(created)).rev, 1);
 
@@ -162,7 +162,7 @@ const ok = (label) => pass.push(label);
   assert.equal(saved.rev, 1);
   assert.equal(saved.payload.nombre, 'ANA');
 
-  const pushed = await PUT('/p/' + CODE, { rev: 1, payload: { lvl: 2, nombre: 'ANA' } });
+  const pushed = await PUT('/p/' + CODE, { rev: 1, payload: { lvl: 2, nombre: 'ANA', zona: '2' } });
   assert.equal((await jsonOf(pushed)).rev, 2, 'rev increments on every accepted write');
 
   const stale = await PUT('/p/' + CODE, { rev: 1, payload: { lvl: 9 } });
@@ -352,6 +352,44 @@ const ok = (label) => pass.push(label);
   assert.equal(r.status, 200, 'no RPG_DB: the new KV namespace answers');
   assert.equal((await r.json()).rev, 3);
   ok('GET /p falls back to CCARF_RPG_KV when RPG_DB is absent');
+}
+
+/* 14. the panel renders: JSON and HTML, with the AE SQL API stubbed ------ */
+/* The two gates are covered above; here the panel body runs, so a broken
+ * template or a label the realm block reads fails in the probe and not in
+ * production. `fetch` is stubbed: the probe stays hermetic. */
+{
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ data: [] }), { status: 200 });
+  try {
+    const e = { ...env, CF_AE_TOKEN: 'token', CF_ACCOUNT: 'acct' };
+    const at = (path) => worker.fetch(req(path, { headers: { 'cf-connecting-ip': ip() } }), e, {});
+
+    const j = await at('/stats?k=' + KEY + '&format=json');
+    assert.equal(j.status, 200);
+    const data = await j.json();
+    assert.ok(data.data && data.data.rpg, 'the JSON carries the kingdom block');
+    assert.equal(data.lang, 'es');
+    assert.equal(data.data.rpg.now, 2, 'live connections come from the Durable Object');
+    assert.equal(data.data.rpg.db.players, 2, 'saves come from D1');
+    assert.deepEqual(data.data.rpg.db.by_zone,
+      [{ zona: '2', players: 1 }, { zona: '—', players: 1 }],
+      'the by-zone table reads the save column, not the name');
+
+    const h = await at('/stats?k=' + KEY + '&lang=en');
+    assert.equal(h.status, 200);
+    assert.equal(h.headers.get('cache-control'), 'no-store');
+    assert.equal(h.headers.get('x-robots-tag'), 'noindex');
+    const page = await h.text();
+    assert.match(page, /Kingdom · the game/, 'the realm section is there');
+    assert.match(page, /In play right now/);
+    assert.match(page, /By zone/);
+    assert.doesNotMatch(page, /New codes per week|Saved answers per day|By country/,
+      'no flashcards chart survived the cut');
+    ok('GET /stats renders JSON + HTML (realm block, no flashcards sections)');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 console.log('PASS ' + pass.length + ' groups');
