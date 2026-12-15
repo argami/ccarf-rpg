@@ -136,14 +136,16 @@ function estadoActual(){
     pos: [Math.round(me.pos.x*100)/100, Math.round(me.pos.z*100)/100],
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
-    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten).map(m=>m.name)
+    // creatures are identified by instance key (zone:slot), never by name:
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
-function marcarVencidos(nombres){
-  if(!Array.isArray(nombres) || !nombres.length) return;
+function marcarVencidos(claves){
+  if(!Array.isArray(claves) || !claves.length) return;
   (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(nombres.indexOf(m.name) < 0) return;
+    if(m.beaten || !m.clave || claves.indexOf(m.clave) < 0) return;
     m.beaten = true; m.dead = true; m.aggro = false;
     if(m.g) m.g.visible = false;
     if(m.ring) m.ring.visible = false;
@@ -268,7 +270,16 @@ function aplicarPartida(st){
   } else {
     entrarAlReino(nombre);
   }
-  setTimeout(()=> marcarVencidos(st.vencidos), 1200);
+  // the marks ride the lazy loads for a bounded window; a key only matches its
+  // own creature, so zones that never load inside it are simply ignored
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
+  if(claves.length){
+    let intentos = 0;
+    const reloj = setInterval(()=>{
+      marcarVencidos(claves);
+      if(++intentos >= 12) clearInterval(reloj);
+    }, 600);
+  }
 }
 
 async function iniciarSesion(){
