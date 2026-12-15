@@ -2339,10 +2339,13 @@ function marcarVencidos(claves){
 // ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
+let reintentoTras = 0;             // real storage failure: no save attempt before this
+const RETRASO_FALLO = 15000;       // backoff window
 
 async function guardarPartida(keepalive){
   const s = leerSync();
   if(!s || !s.code) return;
+  if(Date.now() < reintentoTras) return;   // real failure: back off, the next cycle retries
   if(guardando){ guardarPendiente = true; return; }
   guardando = true;
   try{
@@ -2352,10 +2355,13 @@ async function guardarPartida(keepalive){
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
+    if(r.conflicto) return;   // a second 409 in a row: nothing was written, sucio stays on
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
-    ultimoEnvio = Date.now(); sucio = false;
+    ultimoEnvio = Date.now(); sucio = false; reintentoTras = 0;
   }catch(e){
-    // offline: retried on the next cycle, the game is not lost
+    // real failure (network or the Worker answering 5xx): wait for the backoff
+    // window; the next cycle retries and the game is not lost
+    reintentoTras = Date.now() + RETRASO_FALLO;
   }finally{
     guardando = false;
     if(guardarPendiente){ guardarPendiente = false; guardarPartida(); }
