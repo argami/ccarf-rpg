@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 18:41 UTC -->
+<!-- build 2026-12-15 18:43 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -550,7 +550,59 @@ body:has(#repa.on) #idioma,
 body:has(#keys.on) #idioma,
 body:has(#confirm.on) #idioma{ display:none }
 @media (max-width:720px){ #idioma{ bottom:64px; right:10px } }
+
+/* ---------- startup gates: no-WebGL before three + no-JS ---------- */
+#noGL[hidden]{display:none}
+#noJS{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;
+      padding:24px;background:radial-gradient(120% 90% at 50% 0%,#141c26,#0a0d12 70%)}
+#noJS .ngb{width:min(520px,94vw);box-sizing:border-box;padding:22px 24px 20px;
+      background:linear-gradient(180deg,rgba(28,36,48,.96),rgba(14,19,26,.98));
+      border:1px solid rgba(200,162,74,.45);border-radius:12px;
+      box-shadow:0 24px 60px rgba(0,0,0,.6);color:#cfc4ab;font-size:13px;line-height:1.65}
+#noJS h2{margin:0 0 10px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;
+      color:#e2b95e;font-weight:600}
+#noJS p{margin:0 0 10px}
+#noJS b{color:#ecd9a5;font-weight:600}
+
 </style>
+<!-- startup gates: painted from plain HTML only, before any module import -->
+<div id="noGL" hidden><div class="ng">
+  <h2>este navegador no puede dibujar en 3d</h2>
+  <p>El Reino de las Cartas necesita <b>WebGL</b> y aquí está desactivado,
+  así que no hay manera de montar el mundo.</p>
+  <ol>
+    <li>Activa la <b>aceleración por hardware</b> en los ajustes del navegador
+        y vuelve a abrir esta página.</li>
+    <li>En Chrome o Edge: <code>chrome://settings/system</code>
+        → «Usar gráficos acelerados cuando estén disponibles».</li>
+    <li>Si estás en un escritorio remoto, una máquina virtual o con los
+        controladores gráficos bloqueados, prueba en otro equipo.</li>
+    <li>En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».</li>
+  </ol>
+</div></div>
+<noscript>
+<div id="noJS"><div class="ngb">
+  <h2>este juego necesita javascript</h2>
+  <p><b>El Reino de las Cartas</b> es un RPG de arena en 3D que corre en tu navegador:
+  recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.</p>
+  <p>Para arrancar necesita <b>JavaScript</b> activado y un navegador con soporte de <b>WebGL</b>.</p>
+  <p>Activa JavaScript en este sitio y recarga la página para entrar al reino.</p>
+</div></div>
+</noscript>
+<script>
+// pre-three gate: with WebGL missing the notice paints before any module import
+(function(){
+  const g = document.getElementById('noGL');
+  if(!g) return;
+  try{
+    const c = document.createElement('canvas');
+    const ok = window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'));
+    if(ok) g.remove();
+    else g.hidden = false;
+  }
+  catch(e){ g.hidden = false; }
+})();
+</script>
 
 
 <div id="load"><div class="ldin"><b>El Reino de las Cartas</b><span id="ldTxt">cargando el mundo</span><i class="ldbar"><u></u></i></div></div>
@@ -2287,10 +2339,13 @@ function marcarVencidos(claves){
 // ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
+let reintentoTras = 0;             // real storage failure: no save attempt before this
+const RETRASO_FALLO = 15000;       // backoff window
 
 async function guardarPartida(keepalive){
   const s = leerSync();
   if(!s || !s.code) return;
+  if(Date.now() < reintentoTras) return;   // real failure: back off, the next cycle retries
   if(guardando){ guardarPendiente = true; return; }
   guardando = true;
   try{
@@ -2300,10 +2355,13 @@ async function guardarPartida(keepalive){
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
+    if(r.conflicto) return;   // a second 409 in a row: nothing was written, sucio stays on
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
-    ultimoEnvio = Date.now(); sucio = false;
+    ultimoEnvio = Date.now(); sucio = false; reintentoTras = 0;
   }catch(e){
-    // offline: retried on the next cycle, the game is not lost
+    // real failure (network or the Worker answering 5xx): wait for the backoff
+    // window; the next cycle retries and the game is not lost
+    reintentoTras = Date.now() + RETRASO_FALLO;
   }finally{
     guardando = false;
     if(guardarPendiente){ guardarPendiente = false; guardarPartida(); }
