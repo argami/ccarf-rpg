@@ -415,7 +415,7 @@ def apply(out: str) -> str:
     # other players' challenges too
     out = _sub(out, "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };",
                "    retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };\n"
-               "    try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · "
+               "    try{ logLinea('pvp', '[pvp] <b>' + escHTML(retoPend.nombre) + '</b> te reta · "
                "<a data-acepta=\"1\">aceptar</a>'); }catch(e){}",
                'hook-reto')
     return out
