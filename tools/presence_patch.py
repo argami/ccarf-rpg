@@ -11,17 +11,46 @@ the others, who show up with their real character, their name and their dot on
 the minimap. Changing zone means changing room; when the connection drops it
 retries with increasing backoff.
 
-The server does not know who you are: only an ephemeral id per connection and the name
-you typed. No codes, nothing stored.
+The server does not know who you are beyond the name you typed: your presence
+identity is an ephemeral id derived from the code. Proof of possession
+([P0#18]): the room mints a secret the first time the code claims its avatar;
+the client keeps it in localStorage (never inside the save) and presents it as
+the first message of every connection. A second client that only knows the
+code stays mute: the avatar of whoever is playing is not up for grabs.
 """
 
 ANCHOR = "// ---------------- portal ----------------"
 
 BLOCK = r'''// ---------------- other players (live presence) ----------------
-// One room per domain in the Worker. Here only what arrives is drawn.
+// One room in the Worker. First the token proves who we are (hola); the room
+// answers 'yo' and from then on only what arrives is drawn.
 const remotos = new Map();       // ephemeral id -> remote player
 const cachePj = new Map();       // character -> glb promise (loaded once)
 let wsReino = null, wsEspera = 0, reinoProx = 0, miIdReino = null;
+
+// the room's proof of possession ([P0#18]): keyed by code, kept in its own
+// store so it never travels inside the save payload
+function tokenReino(code){
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  return t && t[code] || '';
+}
+function guardarTokenReino(code, tok){
+  if(!code || !tok) return;
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  t = t || {};
+  t[code] = tok;
+  try{ localStorage['ccarf_reino_tok'] = JSON.stringify(t); }catch(e){}
+}
+function borrarTokenReino(code){
+  let t;
+  try{ t = JSON.parse(localStorage['ccarf_reino_tok'] || '{}'); }catch(e){}
+  if(t && t[code]){
+    delete t[code];
+    try{ localStorage['ccarf_reino_tok'] = JSON.stringify(t); }catch(e){}
+  }
+}
 
 function escalaAltura(a){ return a === 'bajo' ? .9 : a === 'alto' ? 1.1 : 1; }
 function modeloDe(id){
@@ -106,6 +135,7 @@ function reinoEnviar(ws){
 function reinoCerrar(){
   const w = wsReino;
   wsReino = null;
+  miIdReino = null;                  // next connection proofs from zero
   remotos.forEach((pl, id)=> quitarRemoto(id));
   if(w){ try{ w.close(); }catch(e){} }
 }
@@ -125,10 +155,20 @@ function reinoConectar(){
   let ws;
   try{ ws = new WebSocket(url); }catch(e){ return; }
   wsReino = ws;
-  ws.onopen = ()=>{ wsEspera = 0; };
+  ws.onopen = ()=>{
+    wsEspera = 0;
+    // proof of possession ([P0#18]): first message, always. Empty when this
+    // browser never claimed the code; the room mints then and hands it back.
+    try{ ws.send(JSON.stringify({ t: 'hola', tok: tokenReino(s.code) })); }catch(e){}
+  };
   ws.onmessage = ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
-    if(d.t === 'yo'){ miIdReino = d.id; return; }
+    if(!miIdReino && d.t !== 'yo') return;      // before the proof grants an id, nothing draws
+    if(d.t === 'yo'){
+      miIdReino = d.id;
+      if(d.tok) guardarTokenReino(s.code, d.tok);   // minted: keep it out of the save
+      return;
+    }
     if(d.id && d.id === miIdReino){          // it is me: I never draw myself
       if(d.t === 'bye') quitarRemoto(d.id);
       return;
@@ -142,12 +182,16 @@ function reinoConectar(){
     }
     else if(d.t === 'bye') quitarRemoto(d.id);
   };
-  ws.onclose = ()=>{
+  ws.onclose = ev=>{
     if(wsReino !== ws) return;
     wsReino = null;
     remotos.forEach((pl, id)=> quitarRemoto(id));
     if(!jugando) return;
     wsEspera = Math.min(15000, wsEspera ? wsEspera * 2 : 1000);
+    if(ev && ev.code === 4001){              // refused: the token was not honoured
+      borrarTokenReino(s.code);              // next try re-claims fresh
+      wsEspera = 20000;                      // and stays away: the room is not ours to hammer
+    }
     setTimeout(()=>{ if(jugando && !wsReino) reinoConectar(); }, wsEspera);
   };
   ws.onerror = ()=>{ try{ ws.close(); }catch(e){} };
@@ -159,7 +203,8 @@ function reinoTick(dt){
   if(!wsReino && !wsEspera && performance.now() > reinoProx) reinoConectar();
 
   const ahora = performance.now();
-  if(wsReino && wsReino.readyState === 1 && ahora - reinoProx > 200){
+  // we only speak after the room granted our identity ('yo')
+  if(miIdReino && wsReino && wsReino.readyState === 1 && ahora - reinoProx > 200){
     reinoProx = ahora;
     reinoEnviar(wsReino);
   }

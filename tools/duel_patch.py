@@ -1,10 +1,12 @@
 """Exit rules for the creature duel.
 
-1. When it ends (win, lose or draw) you are moved 46-64 m away from the
-   creature and it stays non-aggressive for 25 s. Without this the beast stayed
-   beside you, re-engaged and the same fight repeated: two rounds of questions
-   for a single encounter.
-2. You can flee mid-fight with Esc or the "escapar" button, losing a little
+1. When you lose, draw or flee you are moved 46-64 m away from the creature
+   and it stays non-aggressive for 25 s. Without this the beast stayed beside
+   you, re-engaged and the same fight repeated: two rounds of questions for a
+   single encounter.
+2. Winning never moves you: the creature dies right there, and being teleported
+   after a victory looked like a random teleport to the player.
+3. You can flee mid-fight with Esc or the "escapar" button, losing a little
    experience (never below the floor for your level).
 """
 
@@ -42,7 +44,8 @@ function cerrarDuelo(res){
   document.body.classList.remove('induell');
   G.inDuel = false;
   if(res === 'muerte'){ morir(); return; }
-  if(ultimoMob){ apartarDelCombate(ultimoMob); ultimoMob = null; }
+  // winning keeps you in place: the creature has just died
+  if(ultimoMob){ if(res !== 'gana') apartarDelCombate(ultimoMob); ultimoMob = null; }
   toast2(res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
         : res==='escapa' ? 'escapas del combate' : 'empate');
   try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot

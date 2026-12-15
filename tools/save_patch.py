@@ -154,14 +154,16 @@ function estadoActual(){
     pos: [Math.round(me.pos.x*100)/100, Math.round(me.pos.z*100)/100],
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
-    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten).map(m=>m.name)
+    // creatures are identified by instance key (zone:slot), never by name:
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
-function marcarVencidos(nombres){
-  if(!Array.isArray(nombres) || !nombres.length) return;
+function marcarVencidos(claves){
+  if(!Array.isArray(claves) || !claves.length) return;
   (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(nombres.indexOf(m.name) < 0) return;
+    if(m.beaten || !m.clave || claves.indexOf(m.clave) < 0) return;
     m.beaten = true; m.dead = true; m.aggro = false;
     if(m.g) m.g.visible = false;
     if(m.ring) m.ring.visible = false;
@@ -172,6 +174,8 @@ function marcarVencidos(nombres){
 // ---------------- writing ----------------
 let guardando = false, guardarPendiente = false, sucio = false;
 let ultimoEnvio = 0;
+let reintentoTras = 0;             // real storage failure: no save attempt before this
+const RETRASO_FALLO = 15000;       // backoff window
 let actividad = 0;          // last input of the player, to stretch the cadence
 let hashEnviado = null;     // signature of the payload the last write left on the server
 // The volatile ts does not count: two builds of the same state must have the
@@ -185,6 +189,7 @@ function firmaDe(payload){
 async function guardarPartida(keepalive, payloadPreparado){
   const s = leerSync();
   if(!s || !s.code) return;
+  if(Date.now() < reintentoTras) return;   // real failure: back off, the next cycle retries
   if(guardando){ guardarPendiente = true; return; }
   guardando = true;
   let payload = null;
@@ -207,14 +212,17 @@ async function guardarPartida(keepalive, payloadPreparado){
       s.rev = r.rev || 0;
       r = await subirPartida(s.code, s.rev, payload, keepalive);
     }
+    if(r.conflicto) return;   // a second 409 in a row: nothing was written, sucio stays on
     if(r.rev != null){ s.rev = r.rev; s.last = Date.now(); escribirSync(s); }
-    ultimoEnvio = Date.now(); sucio = false;
+    ultimoEnvio = Date.now(); sucio = false; reintentoTras = 0;
     hashEnviado = firma;
     outboxQuitar();
   }catch(e){
-    // the write could not go up: the copy waits in the outbox for the next
-    // boot or for the next time the network comes back
+    // real failure (network or the Worker answering 5xx): the copy waits in
+    // the outbox for the next boot or for the next time the network comes
+    // back, and the next cycle waits out the backoff window
     ultimoEnvio = Date.now();
+    reintentoTras = Date.now() + RETRASO_FALLO;
     if(payload && !payloadPreparado) outboxPoner(payload);
   }finally{
     guardando = false;
@@ -327,7 +335,16 @@ function aplicarPartida(st){
   } else {
     entrarAlReino(nombre);
   }
-  setTimeout(()=> marcarVencidos(st.vencidos), 1200);
+  // the marks ride the lazy loads for a bounded window; a key only matches its
+  // own creature, so zones that never load inside it are simply ignored
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
+  if(claves.length){
+    let intentos = 0;
+    const reloj = setInterval(()=>{
+      marcarVencidos(claves);
+      if(++intentos >= 12) clearInterval(reloj);
+    }, 600);
+  }
 }
 
 async function iniciarSesion(){
