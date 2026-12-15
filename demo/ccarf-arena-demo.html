@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-15 18:16 UTC -->
+<!-- build 2026-12-15 18:31 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2445,7 +2445,8 @@ function reinoConectar(){
       if(d.t === 'bye') quitarRemoto(d.id);
       return;
     }
-    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }
+    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda' || d.t === 'fin'){ pvpRecibe(d); return; }
+    if(d.t === 'retoMal'){ pvpRecibe(d); return; }
     if(d.t === 'join') crearRemoto(d);
     else if(d.t === 'pos'){
       const pl = remotos.get(d.id);
@@ -4244,7 +4245,7 @@ function agotado(){
     setTimeout(()=>{
       if(!D) return;
       D.i++;
-      if(D.i >= 3 || D.aciertos >= 2) terminar(D.aciertos >= 2 ? 'gana' : 'pierde');
+      if(D.i >= D.nPreg || D.aciertos >= D.necesarias) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');
       else { pintarDuelo(); preguntar(); }
     }, PAUSA);
   } else {
@@ -4411,6 +4412,7 @@ document.addEventListener('keydown', e=>{
   if(e.key !== 'Escape') return;
   if(modalAbierto){ e.preventDefault(); if(window.__cfCancelar) window.__cfCancelar(); return; }
   if(D && D.kind === 'mob'){ e.preventDefault(); pedirEscape(); }
+  if(pvp){ e.preventDefault(); pedirEscapePvp(); }
 });
 
 setTimeout(()=>{
@@ -4686,6 +4688,32 @@ try{
   // test hook: simulates a challenge from another player
   window.__cfSimulaReto = (nombre)=> pvpRecibe({ t:'reto', de:'remoto-1', nombre: nombre || 'gama' });
 }catch(e){}
+// ---------------- real duel exit: concede with Escape, obey the referee ----------------
+function pvpAbandonar(){
+  if(!pvp) return;
+  pvpEnviar({ t:'abandona', d: pvp.id });   // the referee closes it for the rival
+  pvp = null;
+  $('dTimer').style.width = '0%';
+  $('dRes').innerHTML = '<b>sales del duelo.</b> el rival se queda con él.';
+  const b = document.createElement('button');
+  b.className = 'dopt'; b.id = 'dClose'; b.style.textAlign = 'center'; b.textContent = 'continuar';
+  b.onclick = ()=>{
+    duelEl.classList.remove('on');
+    document.body.classList.remove('induell');
+    G.inDuel = false;
+  };
+  $('dOpts').innerHTML = '';
+  $('dOpts').appendChild(b);
+}
+
+function pedirEscapePvp(){
+  if(!pvp || modalAbierto) return;
+  confirmar('Abandonar el duelo',
+    'Sales del duelo y <b>el rival conserva la victoria</b>. Úsalo si el rival desapareció o dejó de contestar.',
+    'abandonar', 'seguir peleando',
+    ()=> pvpAbandonar());
+}
+
 
 syncHUD();
 try {
@@ -4758,14 +4786,29 @@ function pvpPreguntas(seed){
   return out;
 }
 function pvpRecibe(d){
+  if(d.t === 'fin'){            // the server closed the duel: expiry, or the rival left
+    if(!pvp || pvp.id !== d.d) return;
+    pvpFin(d.fin || { ganador: 'empate' });
+    return;
+  }
   if(d.t === 'reto'){
     retoPend = { de: d.de, nombre: d.nombre || 'rival', t: 8 };
     try{ logLinea('pvp', '[pvp] <b>' + retoPend.nombre + '</b> te reta · <a data-acepta="1">aceptar</a>'); }catch(e){}
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
+  if(d.t === 'retoMal'){
+    // the challenge is dead (expired or already used): say it and drop it.
+    // retoMal only carries the id, but the name arrived with the reto itself —
+    // take it from the pending record before clearing it.
+    const nombre = retoPend && retoPend.nombre;
+    retoPend = null;
+    toast2('el reto de ' + (nombre || d.de || 'alguien') + ' ya no vale');
+    return;
+  }
   if(d.t === 'duelo'){
     if(G.inDuel) return;
+    retoPend = null;           // dueling now: any older pending reto is stale
     pvp = {
       id: d.d, seed: d.seed, host: d.host, guest: d.guest,
       otro: d.host === miIdReino ? d.guest : d.host,
@@ -4863,7 +4906,8 @@ function pvpFin(fin){
 }
 try { window.__dbg.cancelarCombates = cancelarCombates; window.__dbg.morir = morir; window.__dbg.pvp = {
   get estado(){ return pvp; }, get reto(){ return retoPend; },
-  tecla: pvpTecla, responder: pvpResponder, recibir: pvpRecibe
+  tecla: pvpTecla, responder: pvpResponder, recibir: pvpRecibe,
+  escapa: pedirEscapePvp, abandona: pvpAbandonar
 }; } catch(e) {}
 
 // E key: challenge the nearby creature
