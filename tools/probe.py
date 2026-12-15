@@ -15,6 +15,8 @@ and run left to right.
   --duel-close      closes the duel if one is open (so it does not cover the capture)
   --offline ON|OFF  toggles Chromium's offline mode mid-run (save-outbox tests)
   --reload          reloads the page and waits for the boot again (outbox flush)
+  --peer ID         opens a second browser context (a second player) next to the
+                    main one, for presence and PvP checks; --peer-js EXPR drives it
   --puts            counts PUT requests to the sync worker from the start and prints
                     the running total on each --puts step (also one final line)
 
@@ -157,6 +159,11 @@ def main(argv):
                          "(tests the 'I already have a save' path)")
     ap.add_argument("--log-put", action="store_true",
                     help="prints the vencidos field of every GET/PUT /p/<code> seen")
+    ap.add_argument("--peer", action="append", metavar="ID",
+                    help="opens a second browser context (a second player) next to the "
+                         "main one, for presence and PvP checks")
+    ap.add_argument("--peer-js", action="append", default=[], metavar="EXPR",
+                    help="evaluates an expression inside the peer page")
 
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
@@ -168,7 +175,7 @@ def main(argv):
             cola.append((a, argv[i + 1:i + 3])); i += 3
         elif a in ("--look", "--wait"):
             cola.append((a, [argv[i + 1]])); i += 2
-        elif a in ("--js", "--shot"):
+        elif a in ("--js", "--shot", "--peer", "--peer-js"):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a == "--offline":
             cola.append((a, [argv[i + 1]])); i += 2
@@ -191,6 +198,7 @@ def main(argv):
                     "localStorage.setItem('ccarf_rpg_sync_v1',"
                     "JSON.stringify({code:%r,rev:0,last:Date.now()}))" % args.code)
             errores = []
+            peer = {"ctx": None, "pg": None}
             pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
             if args.log_put:
                 def registrar_salida(req):
@@ -268,6 +276,27 @@ def main(argv):
                     pg.wait_for_timeout(int(float(vals[0]) * 1000))
                 elif nombre == "--js":
                     print("[js] %s = %s" % (vals[0][:90], pg.evaluate(vals[0])), flush=True)
+                elif nombre == "--peer":
+                    if peer["ctx"] is not None:
+                        raise SystemExit("--peer opens a single second player")
+                    ctx = b.new_context(viewport={"width": 1280, "height": 860})
+                    ppg = ctx.new_page()
+                    ppg.on("pageerror",
+                           lambda e: errores.append("peer: " + str(e)[:200]))
+                    ppg.goto(url, wait_until="load")
+                    boot(ppg, vals[0])
+                    x = pg.evaluate("__dbg.me.pos.x")
+                    z = pg.evaluate("__dbg.me.pos.z")
+                    ppg.evaluate("([x,z])=>__dbg.me.pos.set(x,0,z)", [x + 1.6, z + 1.6])
+                    ppg.wait_for_timeout(2500)
+                    peer.update(ctx=ctx, pg=ppg)
+                    print("[peer] %s at %s" % (vals[0], ppg.evaluate(
+                        "__dbg.me.pos.toArray().map(v=>+v.toFixed(1))")), flush=True)
+                elif nombre == "--peer-js":
+                    if peer["pg"] is None:
+                        raise SystemExit("--peer-js needs a --peer step before it")
+                    print("[peer-js] %s = %s" % (vals[0][:90],
+                                                peer["pg"].evaluate(vals[0])), flush=True)
                 elif nombre == "--click":
                     x, y = float(vals[0]), float(vals[1])
                     pg.mouse.move(x, y)
@@ -303,6 +332,8 @@ def main(argv):
                 print("[JS errors] " + " | ".join(errores[:3]), flush=True)
             if "--puts" in argv:
                 print("[puts] total %d" % cuenta[0], flush=True)
+            if peer["ctx"] is not None:
+                peer["ctx"].close()
             b.close()
     finally:
         srv.terminate()
