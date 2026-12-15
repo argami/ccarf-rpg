@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-01 13:24 UTC -->
+<!-- build 2026-12-15 17:07 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2443,7 +2443,7 @@ function reinoConectar(){
       if(d.t === 'bye') quitarRemoto(d.id);
       return;
     }
-    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }
+    if(d.t === 'reto' || d.t === 'retoMal' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }
     if(d.t === 'join') crearRemoto(d);
     else if(d.t === 'pos'){
       const pl = remotos.get(d.id);
@@ -4762,8 +4762,26 @@ function pvpRecibe(d){
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
+  if(d.t === 'retoMal'){
+    // the challenge is dead (expired or already used): say it, drop it and
+    // close its confirm modal if it was still open
+    const habia = !!retoPend;
+    const abierto = habia && typeof modalAbierto !== 'undefined' && modalAbierto;
+    retoPend = null;
+    toast2('el reto de ' + (d.nombre || d.de || 'alguien') + ' ya no vale');
+    if(abierto){
+      try{
+        const c = $('confirm');
+        c.classList.remove('on');
+        $('cfYes').onclick = null; $('cfNo').onclick = null; c.onclick = null;
+        modalAbierto = false;
+      }catch(e){}
+    }
+    return;
+  }
   if(d.t === 'duelo'){
     if(G.inDuel) return;
+    retoPend = null;           // dueling now: any older pending reto is stale
     pvp = {
       id: d.d, seed: d.seed, host: d.host, guest: d.guest,
       otro: d.host === miIdReino ? d.guest : d.host,

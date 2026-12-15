@@ -59,8 +59,26 @@ function pvpRecibe(d){
     toast2((d.nombre || 'alguien') + ' te reta — pulsa E para aceptar');
     return;
   }
+  if(d.t === 'retoMal'){
+    // the challenge is dead (expired or already used): say it, drop it and
+    // close its confirm modal if it was still open
+    const habia = !!retoPend;
+    const abierto = habia && typeof modalAbierto !== 'undefined' && modalAbierto;
+    retoPend = null;
+    toast2('el reto de ' + (d.nombre || d.de || 'alguien') + ' ya no vale');
+    if(abierto){
+      try{
+        const c = $('confirm');
+        c.classList.remove('on');
+        $('cfYes').onclick = null; $('cfNo').onclick = null; c.onclick = null;
+        modalAbierto = false;
+      }catch(e){}
+    }
+    return;
+  }
   if(d.t === 'duelo'){
     if(G.inDuel) return;
+    retoPend = null;           // dueling now: any older pending reto is stale
     pvp = {
       id: d.d, seed: d.seed, host: d.host, guest: d.guest,
       otro: d.host === miIdReino ? d.guest : d.host,
@@ -173,7 +191,7 @@ def apply(out):
 
 def _socket(out):
     viejo = "    if(d.t === 'join') crearRemoto(d);"
-    nuevo = ("    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }\n"
+    nuevo = ("    if(d.t === 'reto' || d.t === 'retoMal' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }\n"
              "    if(d.t === 'join') crearRemoto(d);")
     assert viejo in out, "ancla mensajes de presencia"
     return out.replace(viejo, nuevo, 1)
