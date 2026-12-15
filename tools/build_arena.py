@@ -13,6 +13,8 @@ import os
 import re
 import shutil
 
+import vendor_three
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "demo/ccarf-arena-demo.html")
 UM_SRC = os.path.join(ROOT, "assets/quaternius/um")
@@ -609,6 +611,10 @@ async function cargarMonstruos(){
     sello = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     out = out.replace('<meta charset="utf-8">',
                       '<meta charset="utf-8">\n<!-- build %s -->' % sello, 1)
+
+    # the demo root serves the same import map as site/: vendor first, then HTML
+    vendor_files = vendor_three.publish(os.path.join(ROOT, "demo/vendor/three"))
+    print("vendor three -> demo/vendor/three (%d files)" % vendor_files)
 
     open(os.path.join(ROOT, "demo/_build_check.txt"), "w").write("ok")
     if not os.path.exists(HTML + ".bak"):
