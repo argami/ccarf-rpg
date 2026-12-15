@@ -34,6 +34,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOW = {
     'español': 'language switch label: the name of the language itself',
     'inglés': 'language switch label: the name of the language itself',
+    'en': 'language switch label: the name of the language itself',
+    'es': 'language switch label: the name of the language itself',
 }
 
 # same word in Spanish and English: surviving the translation is not a leftover
@@ -44,7 +46,7 @@ SHARED = {
     # proper nouns the game keeps
     'Chrome', 'Edge', 'remoto',
     # identity-valued keys (dict translates them to themselves)
-    'RIVAL',
+    'RIVAL', 'EXP',
     # state names of the duel/selection logic, never rendered as copy
     'gana', 'pierde', 'muerte', 'escapa', 'reto', 'ronda', 'retar', 'induell',
 }
@@ -173,12 +175,12 @@ def main():
     candidatos = extraer(html_part, js_no_pool)
 
     fallos = []
+    # no skip: unaccented and untranslated candidates go through the same
+    # leftover scan (they are exactly the "tu codigo of player" bug class)
     for cand, origen in sorted(candidatos.items()):
         if cand in ALLOW or len(cand) < 2:
             continue
         toks_orig = set(WORD_RE.findall(cand))
-        if not ACCENT_RE.search(cand) and tr_nodo(cand) == cand:
-            continue
         res = tr_nodo(cand)
         restos = sorted({w for w in WORD_RE.findall(res)
                          if w in toks_orig and w in vocab
