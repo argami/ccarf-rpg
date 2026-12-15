@@ -60,20 +60,12 @@ function pvpRecibe(d){
     return;
   }
   if(d.t === 'retoMal'){
-    // the challenge is dead (expired or already used): say it, drop it and
-    // close its confirm modal if it was still open
-    const habia = !!retoPend;
-    const abierto = habia && typeof modalAbierto !== 'undefined' && modalAbierto;
+    // the challenge is dead (expired or already used): say it and drop it.
+    // retoMal only carries the id, but the name arrived with the reto itself —
+    // take it from the pending record before clearing it.
+    const nombre = retoPend && retoPend.nombre;
     retoPend = null;
-    toast2('el reto de ' + (d.nombre || d.de || 'alguien') + ' ya no vale');
-    if(abierto){
-      try{
-        const c = $('confirm');
-        c.classList.remove('on');
-        $('cfYes').onclick = null; $('cfNo').onclick = null; c.onclick = null;
-        modalAbierto = false;
-      }catch(e){}
-    }
+    toast2('el reto de ' + (nombre || d.de || 'alguien') + ' ya no vale');
     return;
   }
   if(d.t === 'duelo'){
@@ -191,7 +183,11 @@ def apply(out):
 
 def _socket(out):
     viejo = "    if(d.t === 'join') crearRemoto(d);"
-    nuevo = ("    if(d.t === 'reto' || d.t === 'retoMal' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }\n"
+    # NOTE: the shared dispatch line (`reto|duelo|ronda`) is the anchor later
+    # patches build on (pvp_exit_patch.py); retoMal gets its own line so the
+    # original line survives untouched for whoever composes this build.
+    nuevo = ("    if(d.t === 'reto' || d.t === 'duelo' || d.t === 'ronda'){ pvpRecibe(d); return; }\n"
+             "    if(d.t === 'retoMal'){ pvpRecibe(d); return; }\n"
              "    if(d.t === 'join') crearRemoto(d);")
     assert viejo in out, "ancla mensajes de presencia"
     return out.replace(viejo, nuevo, 1)
