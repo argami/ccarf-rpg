@@ -203,6 +203,11 @@
   "✓ correcta": "✓ correct",
   "× fallo": "× miss",
 
+  "tus estadísticas": "your statistics",
+  "victorias por mazo": "wins by deck",
+  "racha actual": "current streak",
+  "tiempo medio de partida": "average duel duration",
+
   "[combate]": "[fight]",
   "[pvp]": "[pvp]",
   "[zona]": "[zone]",
