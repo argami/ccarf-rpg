@@ -324,5 +324,13 @@
   "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.",
   "Para arrancar necesita": "to start you need",
   "activado y un navegador con soporte de": "enabled and a browser with support for",
-  "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom."
+  "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom.",
+  "cerca": "nearby",
+  "retar por nombre": "challenge by name",
+  "jugadores cerca · retar por nombre": "players nearby · challenge by name",
+  "solo rivales de tu zona a tu nivel o uno de diferencia": "only rivals in your zone, your level or one apart",
+  "nombre del rival": "rival's name",
+  "RETAR": "CHALLENGE",
+  "escribe el nombre del rival": "type the rival's name",
+  "no hay ningún rival así en tu zona y a tu nivel": "no rival like that in your zone at your level"
 }

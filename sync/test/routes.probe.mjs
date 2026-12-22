@@ -549,6 +549,147 @@ const ok = (label) => pass.push(label);
   ok('recovery routes have their own per-IP budget (RATE_RECOVER)');
 }
 
+/* 18. discovery ([P1#37]): "N nearby" and challenge by name ------------- */
+/* The room counts proven identities per zone — newest socket per code, the
+ * same rule as voice — and the number is ALL it says about the others: no
+ * positions, no ids. A challenge resolves a typed name to a player of a
+ * comparable level in the same zone; a miss, a level mismatch and a player
+ * in another zone answer one single uniform message, so the room never
+ * confirms whether a name is online. */
+{
+  const store = new Map();
+  const state = {
+    storage: {
+      get: async (k) => (store.has(k) ? store.get(k) : null),
+      put: async (k, v) => { store.set(k, v); },
+      delete: async (k) => { store.delete(k); },
+      list: async () => new Map(),
+      setAlarm: async () => {},
+    },
+    socks: [],
+    getWebSockets() { return this.socks.slice(); },
+    acceptWebSocket() {},
+    blockConcurrencyWhile: (fn) => fn(),
+  };
+  const room = new Reino(state, {});
+  let born = 1;
+  const sock = (nombre, extra = {}) => {
+    const ws = {
+      att: { born: born++, nombre, personaje: 'knight', altura: 'medio',
+             px: 0, pz: 0, r: 0, hp: 100, lvl: 1, pr: 0, ...extra },
+      sent: [], closed: null,
+      deserializeAttachment() { return { ...this.att }; },
+      serializeAttachment(a) { this.att = { ...a }; },
+      send(s) { this.sent.push(JSON.parse(s)); },
+      close(code, reason) { this.closed = { code, reason }; },
+    };
+    state.socks.push(ws);
+    return ws;
+  };
+  const say = (ws, o) => room.webSocketMessage(ws, JSON.stringify(o));
+  /* the runtime drops a closed socket from getWebSockets(): mirror that, or a
+   * dead tab keeps winning "newest socket of this id" */
+  const bye = async (ws) => {
+    await room.webSocketClose(ws, 1000, 'bye');
+    state.socks = state.socks.filter((s) => s !== ws);
+  };
+  const last = (ws, t) => [...ws.sent].reverse().find((m) => m.t === t) || null;
+  const count = (ws) => (last(ws, 'cerca') || {}).n;
+
+  const A = sock('Ana');
+  const B = sock('Beto', { lvl: 2 });
+  await say(A, { t: 'hola', c: 'AB12CD34EF' });
+  await say(B, { t: 'hola', c: 'ZZ12CD34EF' });
+  assert.equal(A.att.pr, 1, 'a valid hola still proves the socket');
+
+  await say(A, { t: 'pos', px: 1, pz: 2, z: 1, lvl: 1 });
+  await say(B, { t: 'pos', px: 5, pz: 6, z: 1, lvl: 2 });
+  assert.equal(count(A), 1, 'two players in the same zone: each one sees the other');
+  assert.equal(count(B), 1, 'the number travels to both sides');
+  {
+    const m = last(A, 'cerca');
+    assert.deepEqual(Object.keys(m).sort(), ['n', 't'],
+      'the count message carries a number and nothing else (no px/pz/id)');
+    assert.equal(m.n, 1);
+  }
+  ok('discovery: "N nearby" is a real count per zone, no positions in the message');
+
+  {
+    // a second tab of the same code is the same person: it adds nobody
+    const tokA = (A.sent.find((m) => m.t === 'yo') || {}).tok;
+    const A2 = sock('Ana');
+    await say(A2, { t: 'hola', c: 'AB12CD34EF', tok: tokA });
+    assert.equal(A2.att.pr, 1, 'the kept token re-proves the same identity');
+    await say(A2, { t: 'pos', px: 1, pz: 2, z: 1, lvl: 1 });
+    assert.equal(count(A), 1, 'two tabs of one player are one player nearby');
+    await bye(A2);
+    assert.equal(count(A), 1, 'closing the second tab leaves the first one counted');
+
+    await say(B, { t: 'pos', px: 5, pz: 6, z: 2, lvl: 2 });
+    assert.equal(count(A), 0, 'another zone is another neighbourhood');
+    assert.equal(count(B), 0);
+    await say(B, { t: 'pos', px: 5, pz: 6, z: 1, lvl: 2 });
+    assert.equal(count(A), 1, 'coming back is counted again');
+  }
+  ok('discovery: one identity counts once, and the number follows the zone');
+
+  {
+    const G = sock('Fantasma');
+    assert.equal(count(G), undefined, 'an unproven socket is told nothing');
+    assert.equal(G.sent.length, 0);
+    assert.equal(count(A), 1, 'and it never counts as a player');
+  }
+
+  const C = sock('Carla', { lvl: 4 });
+  await say(C, { t: 'hola', c: 'QQ12CD34EF' });
+  await say(C, { t: 'pos', px: 7, pz: 8, z: 1, lvl: 4 });
+  assert.equal(count(A), 2, 'a third proven player in the zone raises the number');
+
+  {
+    const retosA = () => A.sent.filter((m) => m.t === 'reto').length;
+    await say(B, { t: 'reto', n: 'ana' });             // typed name, any case
+    const reto = last(A, 'reto');
+    assert.ok(reto && reto.de === B.att.id, 'a typed name reaches the matching player');
+    assert.equal(reto.nombre, 'Beto', 'the challenge carries the challenger name');
+    assert.equal(B.sent.filter((m) => m.t === 'retoNo').length, 0,
+      'and the challenger is not refused');
+
+    const antes = retosA();                            // one challenge delivered so far
+    const noLevel = C.sent.filter((m) => m.t === 'retoNo').length;
+    await say(C, { t: 'reto', n: 'Ana' });             // level 4 vs level 1
+    assert.equal(retosA(), antes, 'a level 4 cannot reach a level 1');
+    const rechazo = last(C, 'retoNo');
+    assert.ok(rechazo, 'the challenger is told the challenge did not leave');
+    assert.deepEqual(Object.keys(rechazo).sort(), ['t'],
+      'the refusal says nothing: not even a reason');
+
+    await say(C, { t: 'reto', n: 'nadie-en-el-reino' });
+    assert.deepEqual(last(C, 'retoNo'), rechazo,
+      'a name nobody carries answers exactly like a level mismatch (no presence oracle)');
+
+    await say(C, { t: 'reto', to: A.att.id });         // the id cannot dodge the window
+    assert.equal(retosA(), antes, 'the level window also applies to an id-based challenge');
+    assert.equal(C.sent.filter((m) => m.t === 'retoNo').length, noLevel + 3,
+      'the three refusals are the same uniform message');
+  }
+  ok('discovery: challenge by name is level-matched and answers one uniform refusal');
+
+  {
+    await say(B, { t: 'pos', px: 5, pz: 6, z: 3, lvl: 2 });
+    const retosA = () => A.sent.filter((m) => m.t === 'reto').length;
+    const antes = retosA();
+    await say(B, { t: 'reto', n: 'Ana' });             // same level, another zone
+    assert.equal(retosA(), antes, 'a challenge crosses no zone: you reach who stands beside you');
+    assert.ok(last(B, 'retoNo'), 'and the challenger is told, without detail');
+    assert.equal(count(A), 1, 'the zone now holds only Carla beside Ana');
+    assert.equal(count(B), 0);
+
+    await bye(C);
+    assert.equal(count(A), 0, 'the last player leaving empties the number');
+  }
+  ok('discovery: the neighbourhood is the zone, and leaving updates the count');
+}
+
 console.log('PASS ' + pass.length + ' groups');
 for (const p of pass) console.log('  ok  ' + p);
 console.log('\nAE points: ' + points.length + ' (kinds: ' + [...new Set(points.map((p) => p.blobs[1]))].join(', ') + ')');
