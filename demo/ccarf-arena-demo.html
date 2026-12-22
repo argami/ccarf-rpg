@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-22 23:37 UTC -->
-<!-- build 2026-12-22 17:38 UTC -->
+<!-- build 2026-12-22 23:52 UTC -->
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
@@ -3219,17 +3218,6 @@ function evSesion(){
   EV.enviada = true;
   evEnviar('sesion', [EV.creado, EV.criatura, EV.duelo, EV.nivel, evMinuto()],
            [evBuild()]);
-           [evBuild(), evPlataforma()]);
-}
-// [P1#30] which device the session came from, as the second label of the one
-// row per session: "share of mobile sessions, and how many of them ever open a
-// fight" is a GROUP BY on this label, not a second series. Coarse pointer is a
-// phone or a tablet; a desktop with a mouse reports 'escritorio' (and the touch
-// layer is what answers, so there is one definition, not two).
-function evPlataforma(){
-  try{
-    return (window.__tactil && __tactil.plataforma) ? __tactil.plataforma() : 'escritorio';
-  }catch(e){ return 'escritorio'; }
 }
 addEventListener('pagehide', evSesion);
 addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden') evSesion(); });
