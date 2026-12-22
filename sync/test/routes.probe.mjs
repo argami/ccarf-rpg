@@ -688,6 +688,136 @@ const ok = (label) => pass.push(label);
     assert.equal(count(A), 0, 'the last player leaving empties the number');
   }
   ok('discovery: the neighbourhood is the zone, and leaving updates the count');
+
+/* 15. /ev: one Analytics Engine point per playable milestone ----------- */
+/* [P1#23] The game reports what a player actually reaches (`creado`,
+ * `pelea_iniciada`, `respuesta`, `muerte`, `duelo`, `sube_nivel`, `sesion`).
+ * The identity is the same truncated hash the sync events carry, so the
+ * funnel joins both streams; nothing is stored, AE is the only sink. The
+ * allowlist keeps a typo (or a stranger) from inventing event names the
+ * panel would then have to explain. */
+{
+  const H = 'a1b2c3d4e5f60718';
+  const before = points.length;
+
+  const g = await GET('/ev');
+  assert.equal(g.status, 405, 'GET /ev is not a thing');
+  const opt = await hit('/ev', { method: 'OPTIONS', headers: { 'cf-connecting-ip': ip() } });
+  assert.equal(opt.status, 204, 'preflight on /ev is the shared CORS answer');
+
+  const r = await POST('/ev', { h: H, ev: 'respuesta', d: [1, 830], b: ['3', ''] });
+  assert.equal(r.status, 204, 'a milestone answers 204: nothing to return');
+  assert.equal(points.length, before + 1, 'exactly one point per milestone');
+  const pt = points[points.length - 1];
+  assert.deepEqual(pt.indexes, [H], 'the index is the truncated hash');
+  assert.deepEqual(pt.blobs, [H, 'rpg-respuesta', '3', ''],
+    'blobs: [hash, rpg-<event>, blob3, blob4]');
+  assert.deepEqual(pt.doubles, [1, 830, 0, 0, 0],
+    'doubles are positional and always five: ok, ms');
+  assert.match(pt.blobs[0], /^[0-9a-f]{16}$/, 'the code never rides this route');
+
+  const ses = await POST('/ev', { h: H, ev: 'sesion', d: [1, 0.4, -1, 2.1, 12.5], b: ['2026-12-22 09:00 UTC'] });
+  assert.equal(ses.status, 204);
+  const sp = points[points.length - 1];
+  assert.equal(sp.blobs[1], 'rpg-sesion');
+  assert.deepEqual(sp.doubles, [1, 0.4, -1, 2.1, 12.5],
+    'the session summary carries the five A8 fields');
+
+  const min = await POST('/ev', { h: H, ev: 'creado' });
+  assert.equal(min.status, 204, 'a milestone with no numbers still counts');
+  assert.deepEqual(points[points.length - 1].doubles, [0, 0, 0, 0, 0]);
+  assert.deepEqual(points[points.length - 1].blobs, [H, 'rpg-creado', '', '']);
+
+  for (const bad of [
+    { ev: 'respuesta' },                                  // no identity
+    { h: 'A1B2C3D4E5F60718', ev: 'respuesta' },            // not lowercase hex
+    { h: 'a1b2', ev: 'respuesta' },                        // truncated wrong
+    { h: H, ev: 'hack' },                                  // not a milestone
+    { h: H, ev: 'rpg-creado' },                            // no double prefix
+    { h: H },                                              // no event
+    { h: H, ev: 'respuesta', d: 'nope' },                  // doubles must be a list
+  ]) {
+    const rr = await POST('/ev', bad);
+    assert.equal(rr.status, 400, 'rejected: ' + JSON.stringify(bad));
+  }
+  const junk = await POST('/ev', { h: H, ev: 'respuesta', d: ['x', null, undefined, 7, 9, 11], b: ['a'.repeat(80), {x:1}, 'z'] });
+  assert.equal(junk.status, 204);
+  const jp = points[points.length - 1];
+  assert.deepEqual(jp.doubles, [0, 0, 0, 7, 9], 'non-numbers become 0 and d is capped at five');
+  assert.equal(jp.blobs[2], 'a'.repeat(24), 'blobs are capped at 24 chars');
+  assert.equal(jp.blobs[3], '', 'a non-string blob is dropped, not stringified as [object Object]');
+
+  const big = await POST('/ev', 'x'.repeat(5000), { 'content-length': '5000' });
+  assert.equal(big.status, 413, 'a milestone is small: 4 KB is the ceiling');
+  const badJson = await POST('/ev', '{nope');
+  assert.equal(badJson.status, 400);
+  ok('POST /ev -> 204 + rpg-<event> (allowlist, 5 doubles, 16-hex hash, 400/413/405)');
+}
+
+/* 16. /ev rides the sync budget; it never borrows the admin one ------- */
+{
+  const e = makeEnv({ RATE_SYNC: '1' });
+  const at = (path) => worker.fetch(req(path, { headers: { 'cf-connecting-ip': '10.6.6.1' } }), e, {});
+  const first = await at('/ev');
+  const second = await at('/ev');
+  assert.deepEqual([first.status, second.status], [405, 429],
+    'the milestone route shares the sync bucket (a broken client cannot spend admin)');
+  ok('/ev rides the sync rate budget');
+}
+
+/* 17. the funnel: what the panel reconstructs from the milestones ------ */
+/* `202 of 206 at level 1` is the question this answers: how many players
+ * reached each milestone, and what a session converts into. The stub reads
+ * the SQL it is handed, so a query that stops selecting the right columns
+ * fails here instead of showing zeros in production. */
+{
+  const realFetch = globalThis.fetch;
+  const SQL = [];
+  globalThis.fetch = async (url, init) => {
+    const sql = String((init && init.body) || '');
+    SQL.push(sql);
+    let data = [];
+    if (/countIf\(double1 = 1\)/.test(sql)) {
+      data = [{ sessions: 40, created: 12, first_creature: 9, first_duel: 2, first_level: 3, minutes: 6.54 }];
+    } else if (/AS hito/.test(sql)) {
+      data = [
+        { hito: 'rpg-creado', players: 30, times: 30 },
+        { hito: 'rpg-respuesta', players: 8, times: 120 },
+        { hito: 'rpg-pelea_iniciada', players: 9, times: 22 },
+      ];
+    } else if (/AS domain/.test(sql)) {
+      data = [{ domain: '3', answers: 120, pct_ok: 71.53, ms: 8300.4 }];
+    }
+    return new Response(JSON.stringify({ data }), { status: 200 });
+  };
+  try {
+    const e = { ...env, CF_AE_TOKEN: 'token', CF_ACCOUNT: 'acct' };
+    const at = (path) => worker.fetch(req(path, { headers: { 'cf-connecting-ip': ip() } }), e, {});
+
+    const j = await at('/stats?k=' + KEY + '&format=json');
+    assert.equal(j.status, 200);
+    const f = (await j.json()).data.rpg.funnel;
+    assert.ok(f, 'the JSON carries the funnel block');
+    assert.deepEqual(f.sessions,
+      { sessions: 40, created: 12, first_creature: 9, first_duel: 2, first_level: 3, minutes: 6.5 },
+      'the session block is the A8 summary, rounded to a decimal');
+    assert.deepEqual(f.milestones.map((m) => m.hito),
+      ['rpg-creado', 'rpg-respuesta', 'rpg-pelea_iniciada']);
+    assert.equal(f.milestones[1].players, 8, 'players per milestone: the funnel itself');
+    assert.equal(f.milestones[1].times, 120, 'and how many times it happened');
+    assert.deepEqual(f.answers[0], { domain: '3', answers: 120, pct_ok: 71.5, ms: 8300.4 });
+    assert.ok(SQL.some((s) => s.includes("blob2 = 'rpg-sesion'")), 'the session query names the event');
+    assert.ok(SQL.some((s) => /blob1 NOT IN/.test(s)), 'every funnel query skips the excluded codes');
+
+    const h = await at('/stats?k=' + KEY + '&lang=en');
+    const page = await h.text();
+    assert.match(page, /Funnel/, 'the panel names the funnel');
+    assert.match(page, /rpg-creado/);
+    assert.match(page, /71\.5/, 'per-domain accuracy is rendered');
+    ok('GET /stats funnel: JSON block + HTML section (per milestone, per session, per domain)');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 console.log('PASS ' + pass.length + ' groups');

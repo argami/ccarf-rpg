@@ -160,6 +160,26 @@ const done = (label) => console.log('[e2e] ' + label + ' OK');
   done('/err 405 on GET, 204 on POST');
 }
 
+/* ------------------------------------------------------------------ /ev --- */
+{
+  const g = await fetch(`${BASE}/ev`);
+  assert.equal(g.status, 405, '/ev is POST only');
+  const p = await fetch(`${BASE}/ev`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      h: createHash('sha256').update(CODE).digest('hex').slice(0, 16),
+      ev: 'sesion', d: [1, 0.4, -1, 2.1, 12.5], b: ['e2e'],
+    }),
+  });
+  assert.equal(p.status, 204, 'a milestone answers 204 through the real runtime');
+  const bad = await fetch(`${BASE}/ev`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ h: 'nope', ev: 'sesion' }),
+  });
+  assert.equal(bad.status, 400, 'the identity must be the 16-hex hash');
+  done('/ev 405 on GET, 204 on POST, 400 on a bad hash');
+}
+
 /* ---------------------------------------------------------------- /podar -- */
 {
   const g = await fetch(`${BASE}/podar?k=${KEY}&ns=p`);
