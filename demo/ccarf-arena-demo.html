@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-22 18:21 UTC -->
+<!-- build 2026-12-22 18:56 UTC -->
 <!-- [P1#33] instalable en la segunda visita: manifest + iconos, sin service worker -->
 <meta name="theme-color" content="#0d1014">
 <link rel="manifest" href="manifest.webmanifest">
@@ -709,6 +709,64 @@ body.tactil #keys .kfoot button{ min-height:44px; padding:12px 20px }
   body.tactil .dopt{ min-height:44px; padding:12px 12px }
 }
 
+/* ---------- daily challenge ([P1#36]) ---------- */
+#barra .b.reto{
+  border-color:#8a6a2a; background:linear-gradient(180deg,#3a2f18,#1d180d)
+}
+#barra .b.reto .gl{ color:#f2d27a }
+#barra .b.reto.done{
+  border-color:rgba(106,138,90,.8); background:linear-gradient(180deg,#22301f,#121a11)
+}
+#barra .b.reto.done .gl{ color:#a8d8b0 }
+#daily{
+  position:fixed; inset:0; z-index:64; display:none;
+  align-items:center; justify-content:center; padding:20px;
+  background:rgba(4,6,10,.78); backdrop-filter:blur(3px)
+}
+#daily.on{ display:flex }
+#daily .dw{
+  width:min(430px,94vw); box-sizing:border-box; color:#cfc4ab;
+  background:linear-gradient(180deg,#161b26,#0e1219);
+  border:1px solid rgba(200,162,74,.5); border-radius:12px; overflow:hidden;
+  box-shadow:0 24px 60px rgba(0,0,0,.65)
+}
+#daily .dhead{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 16px; border-bottom:1px solid rgba(200,162,74,.22);
+  font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:#c79a1f
+}
+#daily .dhead button{
+  background:none; border:0; color:#a29a86; font:inherit; font-size:16px;
+  line-height:1; cursor:pointer; padding:0 4px
+}
+#daily .dhead button:hover{ color:#f2e3b6 }
+#daily .dbody{ padding:14px 18px 18px }
+#daily .ddia{
+  margin:0 0 10px; font-size:11px; letter-spacing:.14em; color:#7f9bb5
+}
+#daily .dlin{ margin:0 0 9px; font-size:12.5px; line-height:1.6 }
+#daily .dlin b{ color:#ecd9a5 }
+#daily .draya{ display:flex; gap:6px; margin:2px 0 12px }
+#daily .draya i{
+  flex:1; height:6px; border-radius:3px;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09)
+}
+#daily .draya i.on{
+  background:linear-gradient(90deg,#b98c1c,#e2c46f); border-color:#e0b64a
+}
+#daily .dgo{
+  width:100%; margin-top:4px; font:inherit; font-size:11px; letter-spacing:.16em;
+  text-transform:uppercase; padding:11px 16px; border-radius:8px; cursor:pointer;
+  background:rgba(200,162,74,.18); border:1px solid #d4ac56; color:#f2e3b6
+}
+#daily .dgo:hover:not(:disabled){ border-color:#e0b64a; color:#f6e9c8 }
+#daily .dgo:disabled{
+  opacity:.42; cursor:default; border-color:rgba(212,172,86,.35); color:#a89f8b
+}
+body.tactil #barra .b.reto{ min-width:44px; min-height:44px }
+body.tactil #daily .dgo{ min-height:44px }
+body.tactil #daily .dhead button{ min-width:44px; min-height:44px }
+
 /* ---------- language switch ---------- */
 #idioma{
   position:fixed; right:14px; bottom:14px; z-index:72;
@@ -840,10 +898,23 @@ body:has(#confirm.on) #idioma{ display:none }
   <button class="b" id="bPvp" title="retar a otro jugador"><span class="k">1</span><span class="gl">&#9876;</span><small>duelo<br>pvp</small></button>
   <button class="b esc" id="bEsc" title="salir del combate"><span class="k">2</span><span class="gl">&#8634;</span><small>escapar</small></button>
   <span class="sep"></span>
+  <button class="b lit reto" id="bDaily" title="reto diario"><span class="gl">&#9733;</span></button>
   <button class="b lit" id="bConf" title="ajustes">&#9881;</button>
   <button class="b lit" id="bCod" title="tu codigo de jugador">&#35;</button>
   <button class="b lit" id="bHelp" title="ayuda y teclas">?</button>
 </div>
+
+<div id="daily"><div class="dw">
+  <div class="dhead"><span>reto diario</span><button id="rdClose" title="cerrar">&times;</button></div>
+  <div class="dbody">
+    <p class="ddia" id="rdFecha"></p>
+    <p class="dlin" id="rdRacha"></p>
+    <div class="draya" id="rdDias"></div>
+    <p class="dlin" id="rdEstado"></p>
+    <p class="dlin" id="rdNota">una pregunta de cada dominio &middot; cinco en total &middot; el d&iacute;a cambia a las 00:00 UTC</p>
+    <button class="dgo" id="rdGo">empezar el reto</button>
+  </div>
+</div></div>
 <div id="keys"><div class="kw">
   <div class="ktabs">
     <span class="kt on" data-tab="reino">el reino</span>
@@ -1090,7 +1161,7 @@ addEventListener('unhandledrejection', ev => {
 
 // ================= language (es / en) =================
 const I18N_KEY = 'ccarf_idioma';
-const DICC = {"El Reino de las Cartas": "The Kingdom of Cards", "PV": "HP", "EXP": "EXP", "AGENTES": "AGENTS", "HERRAMIENTAS": "TOOLS", "CONFIGURACIÓN": "CONFIGURATION", "CONTEXTO": "CONTEXT", "PROMPTING": "PROMPTING", "CAMINO · ENTRE ZONAS": "ROAD · BETWEEN ZONES", "PRADERA": "MEADOW", "DESIERTO": "DESERT", "NIEVE": "SNOW", "BOSQUE": "FOREST", "SABANA": "SAVANNA", "Pradera": "Meadow", "Desierto": "Desert", "Nieve": "Snow", "Bosque": "Forest", "Sabana": "Savanna", "desierto": "desert", "nieve": "snow", "bosque": "forest", "pradera": "meadow", "sabana": "savanna", "plato": "dish", "Ración": "Ration", "Bebida": "Drink", "Plato caliente": "Hot dish", "racion": "ration", "bebida": "drink", "EL REINO DE LAS CARTAS": "THE KINGDOM OF CARDS", "cargando el mundo": "loading the world", "preparando el reino": "preparing the kingdom", "levantando el mapa…": "raising the map…", "buscando tu partida": "looking for your game", "buscando tu partida…": "looking for your game…", "jugador": "player", "CÓDIGO": "CODE", "claudes": "claudes", "TÚ": "YOU", "CRIATURA": "CREATURE", "criatura": "creature", "criatura · ": "creature · ", "jefe": "boss", "guardián": "guardian", "errante": "wanderer", "otro jugador": "another player", "el rival": "the rival", "la criatura": "the creature", "· rival ": "· rival ", "· jugador": "· player", "· tú": "· you", "Duplicado": "Duplicate", "Si ya tienes tu código, entra donde lo dejaste. Si es tu primera vez, crea un personaje y te damos uno.": "If you already have your code, pick up where you left off. First time here? Create a character and we will give you one.", "ENTRAR": "ENTER", "CREAR UN PERSONAJE": "CREATE A CHARACTER", "El código es tu única llave: guárdalo. Sirve también para tus flashcards.": "The code is your only key: keep it. It also opens your flashcards.", "TU CÓDIGO DE JUGADOR": "YOUR PLAYER CODE", "Apúntalo. Con él vuelves a tu partida desde cualquier navegador, y también abre tus flashcards.": "Write it down. With it you return to your game from any browser, and it opens your flashcards too.", "COPIAR": "COPY", "COPIADO": "COPIED", "YA LO TENGO": "I HAVE IT", "FORJA TU AVATAR": "FORGE YOUR AVATAR", "Elige nombre, personaje y en qué posada despiertas.": "Pick a name, a character and the inn where you wake up.", "NOMBRE": "NAME", "PERSONAJE": "CHARACTER", "ALTURA": "HEIGHT", "ZONA DE SALIDA": "STARTING ZONE", "ENTRAR AL REINO": "ENTER THE KINGDOM", "entrar al reino": "enter the kingdom", "POSADA": "INN", "posada": "inn", "¿Qué te pongo?": "What can I get you?", "TE HAN VENCIDO": "YOU HAVE BEEN BEATEN", "despertando en la posada…": "waking up at the inn…", "Un código tiene 10 caracteres. Ejemplo: 7KD2M-9QWRT": "A code is 10 characters long. Example: 7KD2M-9QWRT", "no existe ninguna partida con ese código.": "no game exists with that code.", "no se pudo conectar. Revisa la conexión e inténtalo otra vez.": "could not connect. Check your connection and try again.", "no se pudo cargar el personaje": "the character could not be loaded", "ERROR CARGANDO EL MODELO:": "ERROR LOADING THE MODEL:", "duelo": "duel", "pvp": "pvp", "duelo pvp": "pvp duel", "escapar": "flee", "duelo ganado": "duel won", "duelo perdido": "duel lost", "escapas del combate": "you slip out of the fight", "empate": "draw", "Dejar el combate": "Leave the fight", "Te quedas sin vida en mitad del duelo.": "You run out of health mid-duel.", "Has perdido. No hay experiencia: el fallo ya costó vida.": "You lost. No experience: the mistake already cost health.", "Empate: nadie cede. Sin premio para ninguno.": "A draw: nobody yields. No prize for either of you.", "Te escabulles del combate sin perder experiencia: estabas en el suelo del nivel.": "You slip out of the fight without losing experience: you were already at the floor of your level.", "Vas a escaparte sin perder experiencia, porque ya estás en el suelo de tu nivel. La criatura no muere.": "You will slip away without losing experience, because you are already at the floor of your level. The creature does not die.", "Te reta a un duelo de ": "Challenges you to a duel of ", "Reto de ": "Challenge from ", "preguntas. Los dos peleáis con la vida que lleváis: cada fallo duele.": "questions. You both fight with the health you carry: every miss hurts.", "esperando al rival…": "waiting for the rival…", "se lleva la experiencia.": "takes the experience.", "para ganar.": "to win.", "sin fallos": "no mistakes", "sin responder": "unanswered", "acierta": "hit", "aciertas": "hits", "falla": "miss", "fallas": "misses", "fallaste ": "you missed ", "pregunta": "question", "preguntas": "questions", "¿Qué te pongo? ": "What can I get you? ", "te ha visto": "has seen you", "algo se mueve entre la maleza": "something moves in the undergrowth", "acércate y te atacará": "get closer and it will attack", "demasiado lejos: acércate para pelear": "too far: get closer to fight", "demasiado lejos: acércate para retarlo": "too far: get closer to challenge him", "clic = retar": "click = challenge", "te reta — pulsa E para aceptar": "challenges you — press E to accept", "retas a ": "you challenge ", "— espera su respuesta": "— waiting for their answer", "aceptas el reto de ": "you accept the challenge from ", "rechazas el reto de ": "you turn down the challenge from ", "— pulsa E para entrar": "— press E to enter", "comes con calma": "you eat in peace", "comes caliente": "you eat it hot", "un trago rápido": "a quick swig", "duermes hasta el alba": "you sleep until dawn", "se te ha caído la comida": "you dropped your food", "el campo de fuerza cede al nivel ": "the force field yields at level ", "campo de fuerza: hace falta nivel ": "force field: you need level ", "la plaza abre al nivel 5": "the plaza opens at level 5", "anda por el reino": "walk the kingdom", "vuelves al reino,": "you return to the kingdom,", "despiertas en la posada con la mitad de la vida": "you wake up at the inn with half your health", "despiertas en la ": "you wake up at the ", "— vida máxima ": "— max health ", "— vida al ": "— health at ", "remoto sin modelo": "remote without model", "no carga": "not loading", "subes a nivel ": "you reach level ", "el reino": "the kingdom", "idioma": "language", "ajustes": "settings", "Elige el idioma de la interfaz. Las preguntas y las explicaciones siguen en inglés.": "Pick the interface language. The questions and explanations stay in English.", "teclas": "keys", "cerrar": "close", "Eres aspirante a Nombrado Caballero CCAR-F.": "You are a candidate to be Named Knight CCAR-F.", "Este es el Anthropic Kingdom, y aquí el nombre no se regala: se gana cazando criaturas y batiendo a otros aspirantes.": "This is the Anthropic Kingdom, and here the name is not given away: you earn it hunting creatures and beating other candidates.", "El reino es el temario.": "The kingdom is the syllabus.", "Cinco dominios, los mismos del examen —fundamentos, contexto, seguridad, despliegue y evaluación—, uno por región.": "Five domains, the same ones as in the exam —foundations, context, safety, deployment and evaluation—, one per region.", "Cazar.": "Hunt.", "Cada criatura guarda una pregunta de su dominio. Te ve, se acerca y te planta cara: una pregunta, sesenta segundos. Aciertas y cae; fallas y te quita vida. Los jefes aguantan varios asaltos y pagan más.": "Every creature holds a question from its domain. It sees you, closes in and stands its ground: one question, sixty seconds. Answer right and it falls; miss and it takes health. Bosses take several rounds and pay more.", "Retar.": "Challenge.", "Contra otro jugador son cinco preguntas y 25 de daño por fallo, con la vida que lleváis. Pulsa": "Against another player it is five questions and 25 damage per miss, with the health you both carry. Press", "con alguien cerca.": "with someone nearby.", "Crecer.": "Grow.", "Cada acierto deja experiencia: 144 por nivel, hasta el nivel 5. Al llegar se te nombra": "Every hit leaves experience: 144 per level, up to level 5. When you get there you are named", "Caballero CCAR-F": "Knight CCAR-F", "Caer.": "Fall.", "Despiertas en la posada con la mitad de la vida, y cualquier pelea en curso se cancela.": "You wake up at the inn with half your health, and any fight in progress is cancelled.", "Repasar.": "Review.", "Cada pelea queda en el registro de abajo a la izquierda; el enlace": "Every fight stays in the log at the bottom left; the link", "ver combate": "view fight", "abre lo que contestaste, lo correcto y por qué.": "opens what you answered, what was right and why.", "mover": "move", "ratón": "mouse", "cámara": "camera", "girar la cámara": "turn the camera", "zoom": "zoom", "Shift": "Shift", "correr": "run", "hablar": "talk", "hablar en la posada · aceptar un reto": "talk at the inn · accept a challenge", "clic": "click", "seleccionar criatura o jugador": "select a creature or a player", "retar a otro jugador": "challenge another player", "escapar del combate": "flee the fight", "Esc": "Esc", "soltar la selección": "drop the selection", "teclas y controles": "keys and controls", "Repaso del combate": "Combat review", "contra ": "against ", "resultado: ": "result: ", "aciertos ": "correct ", " de ": " of ", "fallos ": "misses ", "ganado": "won", "perdido": "lost", "caíste": "you fell", "escapaste": "you escaped", "cada fallo te costó vida; bastaba": "every miss cost you health; it was enough with", "1 acierto": "1 correct answer", " aciertos": " correct answers", "sin un solo fallo: nada que corregir.": "not a single miss: nothing to fix.", "pregunta ": "question ", "tu respuesta:": "your answer:", "la buena:": "the right one:", "✓ correcta": "✓ correct", "× fallo": "× miss", "tus estadísticas": "your statistics", "victorias por mazo": "wins by deck", "racha actual": "current streak", "tiempo medio de partida": "average duel duration", "[combate]": "[fight]", "[pvp]": "[pvp]", "[zona]": "[zone]", "venciste a": "you beat", "perdiste con": "you lost to", "escapaste de": "you escaped from", "empataste con": "you drew with", "caíste ante": "you fell to", "aceptar": "accept", "el registro esta vacio": "the log is empty", "todavia no has peleado": "you have not fought yet", "todavia no tienes codigo": "you have no code yet", "no hay nadie a quien retar cerca": "nobody to challenge nearby", "tu codigo de jugador": "your player code", "mostrar u ocultar el registro": "show or hide the log", "no hay nadie a quien retar": "there is nobody to challenge", "entras en": "you enter", "Este navegador no puede dibujar en 3d": "This browser cannot draw in 3d", "El Reino de las Cartas necesita WebGL y aquí está desactivado, así que no hay manera de montar el mundo.": "The Kingdom of Cards needs WebGL and it is disabled here, so there is no way to build the world.", "Activa la aceleración por hardware en los ajustes del navegador y vuelve a abrir esta página.": "Turn on hardware acceleration in the browser settings and reopen this page.", "En Chrome o Edge: «Usar gráficos acelerados cuando estén disponibles».": "In Chrome or Edge: “Use graphics acceleration when available”.", "Si estás en un escritorio remoto, una máquina virtual o con los controladores gráficos bloqueados, prueba en otro equipo.": "If you are on a remote desktop, a virtual machine or with the graphics drivers blocked, try another machine.", "En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».": "In Safari: Settings → Advanced → “Use hardware acceleration”.", "tu código de jugador": "your player code", "GUARDIÁN": "GUARDIAN", "RIVAL": "RIVAL", "duelo real": "live duel", "duelo espejo": "mirror duel", "tú": "you", "y": "and", "vida": "health", "experiencia": "experience", "ficha": "card", "continuar": "continue", "seguir": "continue", "seguir luchando": "keep fighting", "rechazar": "turn down", "correcto.": "correct.", "fallo.": "miss.", "sin respuesta.": "no answer.", "se acabó el tiempo — pierdes vida.": "time ran out — you lose health.", "el tiempo se agotó: pierdes el duelo.": "time ran out: you lose the duel.", "nadie cede: sin premio.": "nobody yields: no reward.", "Has ganado.": "You won.", "Criatura vencida.": "Creature defeated.", "ganas el duelo.": "you win the duel.", "pierdes el duelo.": "you lose the duel.", "aciertas y ": "you hit and ", "fallas y ": "you miss and ", "los dos acertáis.": "you both hit.", "los dos falláis.": "you both miss.", "Te escabulles del combate.": "You slip out of the fight.", "y a otra cosa.": "and on to other things.", "Vas a escaparte del combate y perder": "You will slip out of the fight and lose", "La criatura no muere: solo te alejas.": "The creature does not die: it only moves you away.", "ayuda y teclas": "help and keys", "cómo te llamas": "what should we call you", "salir del combate": "leave the fight", "salir del combate perdiendo un poco de experiencia": "leave the fight losing a little experience", "El Reino de las Cartas necesita": "The Kingdom of Cards needs", "y aquí está desactivado, así que no hay manera de montar el mundo.": "and it is disabled here, so there is no way to build the world.", "En Chrome o Edge:": "In Chrome or Edge:", "«Usar gráficos acelerados cuando estén disponibles».": "“Use graphics acceleration when available”.", "Activa la ": "Turn on the ", "aceleración por hardware": "hardware acceleration", "en los ajustes del navegador": "in the browser settings", "y vuelve a abrir esta página.": "and reopen this page.", "así que no hay manera de montar el mundo.": "so there is no way to build the world.", "E o el botón = pelear": "E or the button = fight", "pelear": "fight", "nivel": "level", "alguien": "someone", "sin que te reten": "without holding you", "este navegador no puede dibujar en 3d": "this browser cannot draw in 3d", "y aquí está desactivado,": "and it is disabled here,", "tú aciertas": "you hit", "tú fallas": "you miss", "· rival acierta": "· the rival hits", "· rival falla": "· the rival misses", "sales del duelo.": "you leave the duel.", "el rival se queda con él.": "the rival keeps the win.", "Abandonar el duelo": "give up the duel", "Sales del duelo y": "you leave the duel and", "el rival conserva la victoria": "the rival keeps the win", ". Úsalo si el rival desapareció o dejó de contestar.": ". use it if the rival vanished or stopped answering.", "abandonar": "give up", "seguir peleando": "keep fighting", "el reto de": "the challenge from", "ya no vale": "is no longer valid", "este juego necesita javascript": "this game needs javascript", "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.", "Para arrancar necesita": "to start you need", "activado y un navegador con soporte de": "enabled and a browser with support for", "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom.", "objetivo": "objective", "sal de la posada y busca tu primera criatura": "leave the inn and look for your first creature", "vence a tu primera criatura ·": "beat your first creature ·", "tu primer combate": "your first fight", "Lee la pregunta y elige la respuesta que creas correcta.": "Read the question and pick the answer you think is right.", "Acertar la mitad o más de las preguntas vence a la criatura.": "Getting half of the questions right, or more, beats the creature.", "Cada fallo te cuesta vida; si el tiempo llega a cero cuenta como fallo.": "Every miss costs you health; running out of time counts as a miss.", "Puedes salir del combate con el botón escapar: cuesta 10 de experiencia, nunca un nivel.": "You can leave a fight with the flee button: it costs 10 experience, never a level.", "Si te quedas sin vida despiertas en la posada con la mitad de la vida: no pierdes experiencia, ni claudes, ni tu código.": "If your health runs out you wake up at the inn with half of it: you lose no experience, no claudes and no code.", "Pierdes la mitad de la vida y despiertas en la posada.": "You lose half your health and wake up at the inn.", "Conservas la experiencia, los claudes y tu código.": "You keep your experience, your claudes and your code.", "primera criatura vencida — objetivo cumplido": "first creature beaten — objective complete", "acción": "action", "atrás": "back", "mapa": "map", "hablar en la posada · retar": "talk at the inn · challenge", "cerrar o escapar del combate": "close or flee the fight"};
+const DICC = {"El Reino de las Cartas": "The Kingdom of Cards", "PV": "HP", "EXP": "EXP", "AGENTES": "AGENTS", "HERRAMIENTAS": "TOOLS", "CONFIGURACIÓN": "CONFIGURATION", "CONTEXTO": "CONTEXT", "PROMPTING": "PROMPTING", "CAMINO · ENTRE ZONAS": "ROAD · BETWEEN ZONES", "PRADERA": "MEADOW", "DESIERTO": "DESERT", "NIEVE": "SNOW", "BOSQUE": "FOREST", "SABANA": "SAVANNA", "Pradera": "Meadow", "Desierto": "Desert", "Nieve": "Snow", "Bosque": "Forest", "Sabana": "Savanna", "desierto": "desert", "nieve": "snow", "bosque": "forest", "pradera": "meadow", "sabana": "savanna", "plato": "dish", "Ración": "Ration", "Bebida": "Drink", "Plato caliente": "Hot dish", "racion": "ration", "bebida": "drink", "EL REINO DE LAS CARTAS": "THE KINGDOM OF CARDS", "cargando el mundo": "loading the world", "preparando el reino": "preparing the kingdom", "levantando el mapa…": "raising the map…", "buscando tu partida": "looking for your game", "buscando tu partida…": "looking for your game…", "jugador": "player", "CÓDIGO": "CODE", "claudes": "claudes", "TÚ": "YOU", "CRIATURA": "CREATURE", "criatura": "creature", "criatura · ": "creature · ", "jefe": "boss", "guardián": "guardian", "errante": "wanderer", "otro jugador": "another player", "el rival": "the rival", "la criatura": "the creature", "· rival ": "· rival ", "· jugador": "· player", "· tú": "· you", "Duplicado": "Duplicate", "Si ya tienes tu código, entra donde lo dejaste. Si es tu primera vez, crea un personaje y te damos uno.": "If you already have your code, pick up where you left off. First time here? Create a character and we will give you one.", "ENTRAR": "ENTER", "CREAR UN PERSONAJE": "CREATE A CHARACTER", "El código es tu única llave: guárdalo. Sirve también para tus flashcards.": "The code is your only key: keep it. It also opens your flashcards.", "TU CÓDIGO DE JUGADOR": "YOUR PLAYER CODE", "Apúntalo. Con él vuelves a tu partida desde cualquier navegador, y también abre tus flashcards.": "Write it down. With it you return to your game from any browser, and it opens your flashcards too.", "COPIAR": "COPY", "COPIADO": "COPIED", "YA LO TENGO": "I HAVE IT", "FORJA TU AVATAR": "FORGE YOUR AVATAR", "Elige nombre, personaje y en qué posada despiertas.": "Pick a name, a character and the inn where you wake up.", "NOMBRE": "NAME", "PERSONAJE": "CHARACTER", "ALTURA": "HEIGHT", "ZONA DE SALIDA": "STARTING ZONE", "ENTRAR AL REINO": "ENTER THE KINGDOM", "entrar al reino": "enter the kingdom", "POSADA": "INN", "posada": "inn", "¿Qué te pongo?": "What can I get you?", "TE HAN VENCIDO": "YOU HAVE BEEN BEATEN", "despertando en la posada…": "waking up at the inn…", "Un código tiene 10 caracteres. Ejemplo: 7KD2M-9QWRT": "A code is 10 characters long. Example: 7KD2M-9QWRT", "no existe ninguna partida con ese código.": "no game exists with that code.", "no se pudo conectar. Revisa la conexión e inténtalo otra vez.": "could not connect. Check your connection and try again.", "no se pudo cargar el personaje": "the character could not be loaded", "ERROR CARGANDO EL MODELO:": "ERROR LOADING THE MODEL:", "duelo": "duel", "pvp": "pvp", "duelo pvp": "pvp duel", "escapar": "flee", "duelo ganado": "duel won", "duelo perdido": "duel lost", "escapas del combate": "you slip out of the fight", "empate": "draw", "Dejar el combate": "Leave the fight", "Te quedas sin vida en mitad del duelo.": "You run out of health mid-duel.", "Has perdido. No hay experiencia: el fallo ya costó vida.": "You lost. No experience: the mistake already cost health.", "Empate: nadie cede. Sin premio para ninguno.": "A draw: nobody yields. No prize for either of you.", "Te escabulles del combate sin perder experiencia: estabas en el suelo del nivel.": "You slip out of the fight without losing experience: you were already at the floor of your level.", "Vas a escaparte sin perder experiencia, porque ya estás en el suelo de tu nivel. La criatura no muere.": "You will slip away without losing experience, because you are already at the floor of your level. The creature does not die.", "Te reta a un duelo de ": "Challenges you to a duel of ", "Reto de ": "Challenge from ", "preguntas. Los dos peleáis con la vida que lleváis: cada fallo duele.": "questions. You both fight with the health you carry: every miss hurts.", "esperando al rival…": "waiting for the rival…", "se lleva la experiencia.": "takes the experience.", "para ganar.": "to win.", "sin fallos": "no mistakes", "sin responder": "unanswered", "acierta": "hit", "aciertas": "hits", "falla": "miss", "fallas": "misses", "fallaste ": "you missed ", "pregunta": "question", "preguntas": "questions", "¿Qué te pongo? ": "What can I get you? ", "te ha visto": "has seen you", "algo se mueve entre la maleza": "something moves in the undergrowth", "acércate y te atacará": "get closer and it will attack", "demasiado lejos: acércate para pelear": "too far: get closer to fight", "demasiado lejos: acércate para retarlo": "too far: get closer to challenge him", "clic = retar": "click = challenge", "te reta — pulsa E para aceptar": "challenges you — press E to accept", "retas a ": "you challenge ", "— espera su respuesta": "— waiting for their answer", "aceptas el reto de ": "you accept the challenge from ", "rechazas el reto de ": "you turn down the challenge from ", "— pulsa E para entrar": "— press E to enter", "comes con calma": "you eat in peace", "comes caliente": "you eat it hot", "un trago rápido": "a quick swig", "duermes hasta el alba": "you sleep until dawn", "se te ha caído la comida": "you dropped your food", "el campo de fuerza cede al nivel ": "the force field yields at level ", "campo de fuerza: hace falta nivel ": "force field: you need level ", "la plaza abre al nivel 5": "the plaza opens at level 5", "anda por el reino": "walk the kingdom", "vuelves al reino,": "you return to the kingdom,", "despiertas en la posada con la mitad de la vida": "you wake up at the inn with half your health", "despiertas en la ": "you wake up at the ", "— vida máxima ": "— max health ", "— vida al ": "— health at ", "remoto sin modelo": "remote without model", "no carga": "not loading", "subes a nivel ": "you reach level ", "el reino": "the kingdom", "idioma": "language", "ajustes": "settings", "Elige el idioma de la interfaz. Las preguntas y las explicaciones siguen en inglés.": "Pick the interface language. The questions and explanations stay in English.", "teclas": "keys", "cerrar": "close", "Eres aspirante a Nombrado Caballero CCAR-F.": "You are a candidate to be Named Knight CCAR-F.", "Este es el Anthropic Kingdom, y aquí el nombre no se regala: se gana cazando criaturas y batiendo a otros aspirantes.": "This is the Anthropic Kingdom, and here the name is not given away: you earn it hunting creatures and beating other candidates.", "El reino es el temario.": "The kingdom is the syllabus.", "Cinco dominios, los mismos del examen —fundamentos, contexto, seguridad, despliegue y evaluación—, uno por región.": "Five domains, the same ones as in the exam —foundations, context, safety, deployment and evaluation—, one per region.", "Cazar.": "Hunt.", "Cada criatura guarda una pregunta de su dominio. Te ve, se acerca y te planta cara: una pregunta, sesenta segundos. Aciertas y cae; fallas y te quita vida. Los jefes aguantan varios asaltos y pagan más.": "Every creature holds a question from its domain. It sees you, closes in and stands its ground: one question, sixty seconds. Answer right and it falls; miss and it takes health. Bosses take several rounds and pay more.", "Retar.": "Challenge.", "Contra otro jugador son cinco preguntas y 25 de daño por fallo, con la vida que lleváis. Pulsa": "Against another player it is five questions and 25 damage per miss, with the health you both carry. Press", "con alguien cerca.": "with someone nearby.", "Crecer.": "Grow.", "Cada acierto deja experiencia: 144 por nivel, hasta el nivel 5. Al llegar se te nombra": "Every hit leaves experience: 144 per level, up to level 5. When you get there you are named", "Caballero CCAR-F": "Knight CCAR-F", "Caer.": "Fall.", "Despiertas en la posada con la mitad de la vida, y cualquier pelea en curso se cancela.": "You wake up at the inn with half your health, and any fight in progress is cancelled.", "Repasar.": "Review.", "Cada pelea queda en el registro de abajo a la izquierda; el enlace": "Every fight stays in the log at the bottom left; the link", "ver combate": "view fight", "abre lo que contestaste, lo correcto y por qué.": "opens what you answered, what was right and why.", "mover": "move", "ratón": "mouse", "cámara": "camera", "girar la cámara": "turn the camera", "zoom": "zoom", "Shift": "Shift", "correr": "run", "hablar": "talk", "hablar en la posada · aceptar un reto": "talk at the inn · accept a challenge", "clic": "click", "seleccionar criatura o jugador": "select a creature or a player", "retar a otro jugador": "challenge another player", "escapar del combate": "flee the fight", "Esc": "Esc", "soltar la selección": "drop the selection", "teclas y controles": "keys and controls", "Repaso del combate": "Combat review", "contra ": "against ", "resultado: ": "result: ", "aciertos ": "correct ", " de ": " of ", "fallos ": "misses ", "ganado": "won", "perdido": "lost", "caíste": "you fell", "escapaste": "you escaped", "cada fallo te costó vida; bastaba": "every miss cost you health; it was enough with", "1 acierto": "1 correct answer", " aciertos": " correct answers", "sin un solo fallo: nada que corregir.": "not a single miss: nothing to fix.", "pregunta ": "question ", "tu respuesta:": "your answer:", "la buena:": "the right one:", "✓ correcta": "✓ correct", "× fallo": "× miss", "tus estadísticas": "your statistics", "victorias por mazo": "wins by deck", "racha actual": "current streak", "tiempo medio de partida": "average duel duration", "[combate]": "[fight]", "[pvp]": "[pvp]", "[zona]": "[zone]", "venciste a": "you beat", "perdiste con": "you lost to", "escapaste de": "you escaped from", "empataste con": "you drew with", "caíste ante": "you fell to", "aceptar": "accept", "el registro esta vacio": "the log is empty", "todavia no has peleado": "you have not fought yet", "todavia no tienes codigo": "you have no code yet", "no hay nadie a quien retar cerca": "nobody to challenge nearby", "tu codigo de jugador": "your player code", "mostrar u ocultar el registro": "show or hide the log", "no hay nadie a quien retar": "there is nobody to challenge", "entras en": "you enter", "Este navegador no puede dibujar en 3d": "This browser cannot draw in 3d", "El Reino de las Cartas necesita WebGL y aquí está desactivado, así que no hay manera de montar el mundo.": "The Kingdom of Cards needs WebGL and it is disabled here, so there is no way to build the world.", "Activa la aceleración por hardware en los ajustes del navegador y vuelve a abrir esta página.": "Turn on hardware acceleration in the browser settings and reopen this page.", "En Chrome o Edge: «Usar gráficos acelerados cuando estén disponibles».": "In Chrome or Edge: “Use graphics acceleration when available”.", "Si estás en un escritorio remoto, una máquina virtual o con los controladores gráficos bloqueados, prueba en otro equipo.": "If you are on a remote desktop, a virtual machine or with the graphics drivers blocked, try another machine.", "En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».": "In Safari: Settings → Advanced → “Use hardware acceleration”.", "tu código de jugador": "your player code", "GUARDIÁN": "GUARDIAN", "RIVAL": "RIVAL", "duelo real": "live duel", "duelo espejo": "mirror duel", "tú": "you", "y": "and", "vida": "health", "experiencia": "experience", "ficha": "card", "continuar": "continue", "seguir": "continue", "seguir luchando": "keep fighting", "rechazar": "turn down", "correcto.": "correct.", "fallo.": "miss.", "sin respuesta.": "no answer.", "se acabó el tiempo — pierdes vida.": "time ran out — you lose health.", "el tiempo se agotó: pierdes el duelo.": "time ran out: you lose the duel.", "nadie cede: sin premio.": "nobody yields: no reward.", "Has ganado.": "You won.", "Criatura vencida.": "Creature defeated.", "ganas el duelo.": "you win the duel.", "pierdes el duelo.": "you lose the duel.", "aciertas y ": "you hit and ", "fallas y ": "you miss and ", "los dos acertáis.": "you both hit.", "los dos falláis.": "you both miss.", "Te escabulles del combate.": "You slip out of the fight.", "y a otra cosa.": "and on to other things.", "Vas a escaparte del combate y perder": "You will slip out of the fight and lose", "La criatura no muere: solo te alejas.": "The creature does not die: it only moves you away.", "ayuda y teclas": "help and keys", "cómo te llamas": "what should we call you", "salir del combate": "leave the fight", "salir del combate perdiendo un poco de experiencia": "leave the fight losing a little experience", "El Reino de las Cartas necesita": "The Kingdom of Cards needs", "y aquí está desactivado, así que no hay manera de montar el mundo.": "and it is disabled here, so there is no way to build the world.", "En Chrome o Edge:": "In Chrome or Edge:", "«Usar gráficos acelerados cuando estén disponibles».": "“Use graphics acceleration when available”.", "Activa la ": "Turn on the ", "aceleración por hardware": "hardware acceleration", "en los ajustes del navegador": "in the browser settings", "y vuelve a abrir esta página.": "and reopen this page.", "así que no hay manera de montar el mundo.": "so there is no way to build the world.", "E o el botón = pelear": "E or the button = fight", "pelear": "fight", "nivel": "level", "alguien": "someone", "sin que te reten": "without holding you", "este navegador no puede dibujar en 3d": "this browser cannot draw in 3d", "y aquí está desactivado,": "and it is disabled here,", "tú aciertas": "you hit", "tú fallas": "you miss", "· rival acierta": "· the rival hits", "· rival falla": "· the rival misses", "sales del duelo.": "you leave the duel.", "el rival se queda con él.": "the rival keeps the win.", "Abandonar el duelo": "give up the duel", "Sales del duelo y": "you leave the duel and", "el rival conserva la victoria": "the rival keeps the win", ". Úsalo si el rival desapareció o dejó de contestar.": ". use it if the rival vanished or stopped answering.", "abandonar": "give up", "seguir peleando": "keep fighting", "el reto de": "the challenge from", "ya no vale": "is no longer valid", "este juego necesita javascript": "this game needs javascript", "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.", "Para arrancar necesita": "to start you need", "activado y un navegador con soporte de": "enabled and a browser with support for", "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom.", "objetivo": "objective", "sal de la posada y busca tu primera criatura": "leave the inn and look for your first creature", "vence a tu primera criatura ·": "beat your first creature ·", "tu primer combate": "your first fight", "Lee la pregunta y elige la respuesta que creas correcta.": "Read the question and pick the answer you think is right.", "Acertar la mitad o más de las preguntas vence a la criatura.": "Getting half of the questions right, or more, beats the creature.", "Cada fallo te cuesta vida; si el tiempo llega a cero cuenta como fallo.": "Every miss costs you health; running out of time counts as a miss.", "Puedes salir del combate con el botón escapar: cuesta 10 de experiencia, nunca un nivel.": "You can leave a fight with the flee button: it costs 10 experience, never a level.", "Si te quedas sin vida despiertas en la posada con la mitad de la vida: no pierdes experiencia, ni claudes, ni tu código.": "If your health runs out you wake up at the inn with half of it: you lose no experience, no claudes and no code.", "Pierdes la mitad de la vida y despiertas en la posada.": "You lose half your health and wake up at the inn.", "Conservas la experiencia, los claudes y tu código.": "You keep your experience, your claudes and your code.", "primera criatura vencida — objetivo cumplido": "first creature beaten — objective complete", "acción": "action", "atrás": "back", "mapa": "map", "hablar en la posada · retar": "talk at the inn · challenge", "cerrar o escapar del combate": "close or flee the fight", "reto diario": "daily challenge", "Reto diario": "Daily challenge", "reto diario ·": "daily challenge ·", "reto diario · sin conexión": "daily challenge · no connection", "reto diario · hecho hoy": "daily challenge · done today", "reto diario · pendiente": "daily challenge · pending", "reto diario completado": "daily challenge complete", "reto diario completado · racha": "daily challenge complete · streak", "reto diario sin completar": "daily challenge not complete", "reto diario sin completar.": "daily challenge not complete.", "reto diario completado.": "daily challenge complete.", "el reto de hoy ya está hecho": "today's challenge is already done", "el reto de hoy ya estaba hecho · racha": "today's challenge was already done · streak", "el reto de hoy no está disponible": "today's challenge is not available", "no se pudo registrar el reto: sin conexión": "the challenge could not be recorded: no connection", "sin código de jugador el reto no se puede registrar": "without a player code the challenge cannot be recorded", "sin conexión: el reto no se puede registrar ahora": "no connection: the challenge cannot be recorded right now", "sin conexión con el servidor: la racha no se puede comprobar": "no connection to the server: the streak cannot be checked", "sin conexion": "no connection", "te falta el reto de hoy": "today's challenge is pending", "hecho hoy · vuelve mañana": "done today · come back tomorrow", "hecho por hoy": "done for today", "empezar el reto": "start the challenge", "una pregunta de cada dominio · cinco en total · el día cambia a las 00:00 UTC": "one question per domain · five in all · the day turns over at 00:00 UTC", "racha:": "streak:", "racha": "streak", "día": "day", "días": "days", "correctas.": "correct.", "correctas: puedes volver a intentarlo hoy.": "correct: you can try again today.", "el tiempo se agotó — cuenta como fallo.": "time ran out — it counts as a miss."};
 let IDIOMA = 'es';
 try{ IDIOMA = (localStorage.getItem(I18N_KEY) === 'en') ? 'en' : 'es'; }catch(e){}
 
@@ -5167,8 +5238,10 @@ function empezarDuelo(kind, foe){
   const banco = poolDe(dom);
   const usadas = new Set();
   const preguntas = [];
-  const nPreg = kind === 'pvp' ? 3 : Math.max(1, Math.min(3, (foe && foe.qs) || 3));
-  for(let i = 0; i < nPreg; i++){
+  const nPreg = kind === 'pvp' ? 3 : kind === 'daily' ? RETO_N
+    : Math.max(1, Math.min(3, (foe && foe.qs) || 3));
+  if(kind === 'daily'){ retoPreguntas(retoDia()).forEach(function(c){ preguntas.push(c); }); }
+  else for(let i = 0; i < nPreg; i++){
     let c; let tries=0;
     do { c = banco[Math.floor(Math.random()*banco.length)]; tries++; }
     while(usadas.has(c.q) && tries < 40);
@@ -5177,11 +5250,12 @@ function empezarDuelo(kind, foe){
   D = { kind, foe, dom, preguntas, nPreg, necesarias: kind === 'pvp' ? 2 : Math.ceil(nPreg / 2),
         i:0, aciertos:0, fallos:0, foeAciertos:0,
         ronda:0, rondaRes:[], botP: 0.62, locked:false, t: T_PREGUNTA, out:null };
-  evPelea(kind, foe, dom, nPreg);
+  if(kind !== 'daily') evPelea(kind, foe, dom, nPreg);   // the funnel's first creature is a creature
   duelEl.classList.add('on');
   $('dFoeName').textContent = (kind==='pvp' ? foe.name : (foe && foe.name) || ('GUARDIÁN D'+dom)).toUpperCase();
-  $('dKind').textContent = kind==='pvp' ? 'duelo espejo' :
-    'criatura · ' + nPreg + (nPreg === 1 ? ' pregunta' : ' preguntas');
+  $('dKind').textContent = kind==='pvp' ? 'duelo espejo'
+    : kind==='daily' ? 'reto diario · ' + nPreg + ' preguntas'
+    : 'criatura · ' + nPreg + (nPreg === 1 ? ' pregunta' : ' preguntas');
   pintarDuelo();
   fmPrimerDuelo(kind);
   preguntar();
@@ -5189,7 +5263,8 @@ function empezarDuelo(kind, foe){
 
 function pintarDuelo(){
   $('dhpMe').style.width = Math.max(0, G.hp/G.hpMax*100) + '%';
-  const foePct = D.kind==='pvp' ? 100 : Math.min(100, D.aciertos / D.necesarias * 100);
+  const foePct = D.kind==='daily' ? Math.min(100, D.aciertos / D.nPreg * 100)
+    : D.kind==='pvp' ? 100 : Math.min(100, D.aciertos / D.necesarias * 100);
   $('dhpFoe').style.width = foePct + '%';
   const total = D.kind==='pvp' ? 5 : D.nPreg;
   $('dRounds').innerHTML = Array.from({length: total}, (_,i)=>{
@@ -5231,7 +5306,18 @@ function responder(idx){
     if(i === idx && !acierto) b.classList.add('bad');
   });
 
-  if(D.kind === 'mob'){
+  if(D.kind === 'daily'){
+    if(acierto){ D.aciertos++; D.rondaRes[D.i] = 1; }
+    else { D.fallos++; D.rondaRes[D.i] = 0; }
+    $('dRes').innerHTML = (acierto?'<b>correcto.</b> ':'<b>fallo.</b> ') + c.w;
+    pintarDuelo();
+    setTimeout(()=>{
+      if(!D) return;
+      D.i++;
+      if(D.i >= D.nPreg) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');
+      else { pintarDuelo(); preguntar(); }
+    }, 1900);
+  } else if(D.kind === 'mob'){
     if(acierto){ D.aciertos++; D.rondaRes[D.i]=1; }
     else { D.fallos++; D.rondaRes[D.i]=0; herir(DMG.mob); }
     $('dRes').innerHTML = (acierto?'<b>correcto.</b> ':'<b>fallo.</b> ') + c.w;
@@ -5274,7 +5360,17 @@ function agotado(){
   D.locked = true;
   [...$('dOpts').children].forEach(b=> b.disabled = true);
   evRespuesta(D.preguntas[D.i], 0, D.q0 ? Date.now() - D.q0 : T_PREGUNTA * 1000);
-  if(D.kind === 'mob'){
+  if(D.kind === 'daily'){
+    D.fallos++; D.rondaRes[D.i] = 0;
+    $('dRes').innerHTML = '<b>sin respuesta.</b> el tiempo se agotó — cuenta como fallo.';
+    pintarDuelo();
+    setTimeout(()=>{
+      if(!D) return;
+      D.i++;
+      if(D.i >= D.nPreg) terminar(D.aciertos >= D.necesarias ? 'gana' : 'pierde');
+      else { pintarDuelo(); preguntar(); }
+    }, PAUSA);
+  } else if(D.kind === 'mob'){
     D.fallos++; D.rondaRes[D.i] = 0; herir(DMG.mob);
     $('dRes').innerHTML = '<b>sin respuesta.</b> se acabó el tiempo — pierdes vida.';
     pintarDuelo();
@@ -5324,7 +5420,7 @@ function terminar(res){
     empate:'Empate: nadie cede. Sin premio para ninguno.',
     muerte:'Te quedas sin vida en mitad del duelo.'
   };
-  if(res === 'gana'){
+  if(res === 'gana' && d.kind !== 'daily'){
     if(d.kind === 'pvp'){ darExp(60); G.coins += 5; }
     else {
       if(d.foe && !d.foe.beaten){ d.foe.beaten = true; darExp(12); }
@@ -5335,10 +5431,18 @@ function terminar(res){
     syncHUD();
   }
   if($('dFlee')) $('dFlee').classList.remove('on');
-  $('dRes').innerHTML = lines[res];
+  $('dRes').innerHTML = d.kind === 'daily'
+    ? (res === 'gana'
+        ? '<b>reto diario completado.</b> ' + (d.aciertos || 0) + ' de ' + d.nPreg + ' correctas.'
+        : '<b>reto diario sin completar.</b> ' + (d.aciertos || 0) + ' de ' + d.nPreg +
+          ' correctas: puedes volver a intentarlo hoy.')
+    : lines[res];
   $('dOpts').innerHTML = '<button class="dopt" id="dClose" style="text-align:center">continuar</button>';
   $('dClose').onclick = ()=> cerrarDuelo(res);
   if(res === 'muerte') setTimeout(()=>cerrarDuelo('muerte'), 1400);
+  if(d.kind === 'daily' && res === 'gana'){
+    try{ window.__reto && window.__reto.completar(retoDia()); }catch(e){}
+  }
 }
 
 function apartarDelCombate(m){
@@ -5367,7 +5471,9 @@ function cerrarDuelo(res){
   if(res === 'muerte'){ morir(); return; }
   // winning keeps you in place: the creature has just died
   if(ultimoMob){ if(res !== 'gana') apartarDelCombate(ultimoMob); ultimoMob = null; }
-  toast2(res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
+  toast2((window.__rev && window.__rev.d && window.__rev.d.kind === 'daily')
+        ? (res==='gana' ? 'reto diario completado' : 'reto diario sin completar')
+        : res==='gana' ? 'duelo ganado' : res==='pierde' ? 'duelo perdido'
         : res==='escapa' ? 'escapas del combate' : 'empate');
   try{ abrirRevision(window.__rev); }catch(e){}
   try{ if(jugando) guardarPartida(); }catch(e){}   // the fight is saved on the spot
@@ -5622,6 +5728,188 @@ function toggleMap(){
   m.style.display = oculto ? 'none' : '';
   if(z) z.style.display = oculto ? 'none' : '';
 }
+
+// ================= daily challenge [P1#36] =================
+// The challenge is a function of the day, so it is the same for everyone; the
+// streak is the server's (GET/POST /reto/<code>), so it survives a browser.
+const RETO_N = 5;
+const RETO_KEY = 'ccarf_reto_v1:';
+const RETO = { dia:'', hecho:false, racha:0, ayer:'', error:'', codigo:'' };
+
+function retoDia(ms){
+  const d = new Date(ms == null ? Date.now() : Number(ms));
+  return d.toISOString().slice(0, 10);          // YYYY-MM-DD, UTC
+}
+function retoSemilla(dia){
+  let h = 2166136261 >>> 0;                     // FNV-1a of the day string
+  const s = String(dia);
+  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+function retoAzar(semilla){                     // mulberry32
+  let a = semilla >>> 0;
+  return function(){
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// One question per domain, always D1..D5: the daily covers the whole exam, and
+// the same day gives the same five to every player.
+function retoPreguntas(dia){
+  const rnd = retoAzar(retoSemilla(dia));
+  const out = [];
+  for(let d = 1; d <= RETO_N; d++){
+    const banco = POOL.filter(function(c){ return c.d === String(d); });
+    if(!banco.length) continue;
+    out.push(banco[Math.floor(rnd() * banco.length) % banco.length]);
+  }
+  return out;
+}
+function retoCodigo(){
+  try{ const s = leerSync(); return (s && s.code) || ''; }catch(e){ return ''; }
+}
+function retoCargar(){
+  RETO.codigo = retoCodigo();
+  if(!RETO.codigo) return;
+  try{
+    const o = JSON.parse(localStorage.getItem(RETO_KEY + RETO.codigo) || 'null');
+    if(!o) return;
+    RETO.racha = o.racha | 0;
+    if(o.dia === retoDia()){ RETO.dia = o.dia; RETO.hecho = !!o.hecho; RETO.ayer = o.ayer || ''; }
+  }catch(e){}
+}
+function retoGuardar(){
+  if(!RETO.codigo) return;
+  try{
+    localStorage.setItem(RETO_KEY + RETO.codigo, JSON.stringify({
+      dia: RETO.dia, hecho: RETO.hecho, racha: RETO.racha, ayer: RETO.ayer
+    }));
+  }catch(e){}
+}
+function retoPintar(){
+  const dia = RETO.dia || retoDia();
+  const racha = RETO.racha | 0;
+  // singular and plural are picked before the sink so the copy is one word per
+  // node for the translator (the two literals never merge into 'díadías')
+  const etiqueta = racha === 1 ? 'día' : 'días';
+  const fecha = $('rdFecha');
+  if(fecha) fecha.textContent = dia + ' · UTC';
+  const fila = $('rdRacha');
+  if(fila) fila.innerHTML = 'racha: <b>' + racha + '</b> ' + etiqueta;
+  const tiras = $('rdDias');
+  if(tiras){
+    let html = '';
+    for(let i = 0; i < 7; i++) html += '<i class="' + (i < Math.min(7, racha) ? 'on' : '') + '"></i>';
+    tiras.innerHTML = html;
+  }
+  const estado = $('rdEstado');
+  if(estado){
+    estado.textContent = RETO.error ? 'sin conexión con el servidor: la racha no se puede comprobar'
+      : RETO.hecho ? 'hecho hoy · vuelve mañana'
+      : 'te falta el reto de hoy';
+  }
+  // the bar slot first: its class token is not copy, and keeping it out of the
+  // button's string window keeps the i18n checker honest
+  const b = $('bDaily');
+  if(b){
+    b.classList.toggle('done', !!RETO.hecho && !RETO.error);
+    b.title = RETO.error ? 'reto diario · sin conexión'
+      : RETO.hecho ? 'reto diario · hecho hoy' : 'reto diario · pendiente';
+    b.disabled = !!(typeof G !== 'undefined' && G && G.inDuel);
+  }
+  const go = $('rdGo');
+  if(go){
+    go.disabled = !!RETO.error || !!RETO.hecho || !RETO.codigo;
+    go.textContent = RETO.hecho ? 'hecho por hoy' : 'empezar el reto';
+  }
+}
+async function retoSincronizar(){
+  RETO.codigo = retoCodigo();
+  if(!RETO.codigo) return;
+  try{
+    const r = await fetch(RPGBASE + '/reto/' + RETO.codigo,
+      { headers: { 'x-dev': devId() }, cache: 'no-store' });
+    if(!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json();
+    RETO.dia = j.dia || retoDia();
+    RETO.hecho = !!j.hecho;
+    RETO.racha = j.racha | 0;
+    RETO.ayer = j.ayer || '';
+    RETO.error = '';
+    retoGuardar();
+  }catch(e){
+    RETO.error = 'sin conexion';
+  }
+  retoPintar();
+}
+async function retoCompletar(dia){
+  RETO.codigo = retoCodigo();
+  if(!RETO.codigo){
+    toast2('sin código de jugador el reto no se puede registrar');
+    return false;
+  }
+  try{
+    const r = await fetch(RPGBASE + '/reto/' + RETO.codigo, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dev': devId() },
+      body: JSON.stringify({ dia: String(dia || retoDia()) })
+    });
+    if(!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json();
+    RETO.dia = j.dia || String(dia || retoDia());
+    RETO.hecho = !!j.hecho;
+    RETO.racha = j.racha | 0;
+    RETO.error = '';
+    retoGuardar();
+    if(j.nueva){
+      darExp(25); G.coins += 3;
+      try{ syncHUD(); }catch(e){}
+      toast2('reto diario completado · racha ' + RETO.racha);
+    } else {
+      toast2('el reto de hoy ya estaba hecho · racha ' + RETO.racha);
+    }
+    try{ evEnviar('reto_diario', [j.nueva ? 1 : 0, RETO.racha], [RETO.dia]); }catch(e){}
+    retoPintar();
+    return true;
+  }catch(e){
+    RETO.error = 'sin conexion';
+    toast2('no se pudo registrar el reto: sin conexión');
+    retoPintar();
+    return false;
+  }
+}
+function retoAbrir(){
+  const k = $('daily');
+  if(!k) return;
+  k.classList.add('on');
+  retoCargar();
+  retoPintar();
+  retoSincronizar();
+}
+function retoCerrar(){ const k = $('daily'); if(k) k.classList.remove('on'); }
+function retoEmpezar(){
+  retoCargar();
+  retoPintar();
+  if(RETO.hecho){ toast2('el reto de hoy ya está hecho'); return false; }
+  if(RETO.error){ toast2('sin conexión: el reto no se puede registrar ahora'); return false; }
+  if(typeof G !== 'undefined' && (G.inDuel || G.dead)) return false;
+  const preguntas = retoPreguntas(retoDia());
+  if(preguntas.length < RETO_N){ toast2('el reto de hoy no está disponible'); return false; }
+  retoCerrar();
+  empezarDuelo('daily', { name: 'Reto diario', reto: true });
+  return true;
+}
+try{
+  window.__reto = {
+    dia: retoDia, preguntas: retoPreguntas, estado: function(){ return RETO; },
+    sincronizar: retoSincronizar, completar: retoCompletar, pintar: retoPintar,
+    abrir: retoAbrir, cerrar: retoCerrar, empezar: retoEmpezar,
+  };
+}catch(e){}
+
 function pestanaKeys(cual){
   document.querySelectorAll('#keys .kt').forEach(function(x){ x.classList.toggle('on', x.dataset.tab === cual); });
   document.querySelectorAll('#keys .kpane').forEach(function(p){
@@ -5666,6 +5954,16 @@ function barraTick(){
 setInterval(barraTick, 120);
 barraTick();
 restaurarLog();
+try{ retoCargar(); retoPintar(); }catch(e){}
+setTimeout(function(){ try{ retoSincronizar(); }catch(e){} }, 2500);
+setInterval(function(){ try{ retoSincronizar(); }catch(e){} }, 60000);
+try{
+  var rdAbrir = $('bDaily'); if(rdAbrir) rdAbrir.onclick = function(){ retoAbrir(); };
+  var rdCerrar = $('rdClose'); if(rdCerrar) rdCerrar.onclick = function(){ retoCerrar(); };
+  var rdGo = $('rdGo'); if(rdGo) rdGo.onclick = function(){ retoEmpezar(); };
+  var rdPanel = $('daily');
+  if(rdPanel) rdPanel.onclick = function(e){ if(e.target && e.target.id === 'daily') retoCerrar(); };
+}catch(e){}
 
 addEventListener('keydown', function(ev){
   if(ev.key === '1' || ev.key === '2'){

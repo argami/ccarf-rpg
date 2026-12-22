@@ -48,7 +48,7 @@ SHARED = {
     # brand and technology names identical in both views
     'Safari', 'JavaScript', 'javascript',
     # acronyms and words identical in Spanish and English (startup-gate copy)
-    'RPG', 'arena', 'virtual',
+    'RPG', 'arena', 'virtual', 'UTC',
     # identity-valued keys (dict translates them to themselves)
     'RIVAL', 'EXP',
     # state names of the duel/selection logic, never rendered as copy
