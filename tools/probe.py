@@ -10,6 +10,10 @@ and run left to right.
   --js "EXPR"       evaluates a JS expression inside the page and prints the result
   --walk W SEG      holds the W key down for SEG seconds
   --wait SEG        waits
+  --waitfor EXPR SEGS  polls EXPR every 100 ms and prints how long it took: the
+                    stopwatch for "when did this happen" (a TIMEOUT is printed too)
+  --ev              records POST /ev and answers 204 locally, printing every
+                    funnel payload: the milestones without writing Analytics rows
   --click X Y       clicks at screen coordinates (pointerdown + pointerup)
   --shot NAME       saves a capture to $SCRATCH/NAME.png (or to --out)
   --duel-close      closes the duel if one is open (so it does not cover the capture)
@@ -164,6 +168,13 @@ def main(argv):
                          "main one, for presence and PvP checks")
     ap.add_argument("--peer-js", action="append", default=[], metavar="EXPR",
                     help="evaluates an expression inside the peer page")
+    ap.add_argument("--waitfor", action="append", nargs=2, default=[],
+                    metavar=("EXPR", "SEGS"),
+                    help="polls EXPR until it is truthy (or SEGS elapse) and prints "
+                         "how long it took: the stopwatch for 'when did this happen'")
+    ap.add_argument("--ev", action="store_true",
+                    help="records POST /ev and answers 204 locally instead of sending it: "
+                         "the funnel payload without writing Analytics Engine rows")
 
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
@@ -177,6 +188,10 @@ def main(argv):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a in ("--js", "--shot", "--peer", "--peer-js"):
             cola.append((a, [argv[i + 1]])); i += 2
+        elif a == "--waitfor":
+            cola.append((a, argv[i + 1:i + 3])); i += 3
+        elif a == "--ev":
+            cola.append((a, [])); i += 1
         elif a == "--offline":
             cola.append((a, [argv[i + 1]])); i += 2
         elif a in ("--reload", "--puts"):
@@ -227,6 +242,17 @@ def main(argv):
                 pg.on("request", registrar_salida)
                 pg.on("response", registrar_entrada)
             cuenta = [0]
+            if "--ev" in argv:        # the funnel payloads, kept out of Analytics Engine
+                def guardar_ev(route):
+                    try:
+                        cuerpo = json.loads(route.request.post_data or "{}")
+                        print("[ev] %s d=%s b=%s" % (
+                            cuerpo.get("ev"), json.dumps(cuerpo.get("d")),
+                            json.dumps(cuerpo.get("b"))), flush=True)
+                    except Exception as e:
+                        print("[ev] unreadable: " + str(e)[:80], flush=True)
+                    route.fulfill(status=204, body="")
+                pg.route("**/ev", guardar_ev)
             if "--puts" in argv:      # every PUT to the player code endpoint writes one D1 row
                 def cuenta_put(req):
                     try:
@@ -276,6 +302,22 @@ def main(argv):
                     pg.wait_for_timeout(int(float(vals[0]) * 1000))
                 elif nombre == "--js":
                     print("[js] %s = %s" % (vals[0][:90], pg.evaluate(vals[0])), flush=True)
+                elif nombre == "--waitfor":
+                    expr, limite = vals[0], float(vals[1])
+                    t1 = time.time()
+                    ok, valor = False, None
+                    while time.time() - t1 < limite:
+                        try:
+                            valor = pg.evaluate(expr)
+                        except Exception as e:
+                            valor = "error: " + str(e)[:80]
+                        if valor:
+                            ok = True
+                            break
+                        pg.wait_for_timeout(100)
+                    print("[waitfor] %s -> %s after %.2f s (%s)" % (
+                        expr[:70], json.dumps(valor), time.time() - t1,
+                        "true" if ok else "TIMEOUT"), flush=True)
                 elif nombre == "--peer":
                     if peer["ctx"] is not None:
                         raise SystemExit("--peer opens a single second player")

@@ -302,5 +302,17 @@
   "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.",
   "Para arrancar necesita": "to start you need",
   "activado y un navegador con soporte de": "enabled and a browser with support for",
-  "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom."
+  "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom.",
+  "objetivo": "objective",
+  "sal de la posada y busca tu primera criatura": "leave the inn and look for your first creature",
+  "vence a tu primera criatura ·": "beat your first creature ·",
+  "tu primer combate": "your first fight",
+  "Lee la pregunta y elige la respuesta que creas correcta.": "Read the question and pick the answer you think is right.",
+  "Acertar la mitad o más de las preguntas vence a la criatura.": "Getting half of the questions right, or more, beats the creature.",
+  "Cada fallo te cuesta vida; si el tiempo llega a cero cuenta como fallo.": "Every miss costs you health; running out of time counts as a miss.",
+  "Puedes salir del combate con el botón escapar: cuesta 10 de experiencia, nunca un nivel.": "You can leave a fight with the flee button: it costs 10 experience, never a level.",
+  "Si te quedas sin vida despiertas en la posada con la mitad de la vida: no pierdes experiencia, ni claudes, ni tu código.": "If your health runs out you wake up at the inn with half of it: you lose no experience, no claudes and no code.",
+  "Pierdes la mitad de la vida y despiertas en la posada.": "You lose half your health and wake up at the inn.",
+  "Conservas la experiencia, los claudes y tu código.": "You keep your experience, your claudes and your code.",
+  "primera criatura vencida — objetivo cumplido": "first creature beaten — objective complete"
 }
