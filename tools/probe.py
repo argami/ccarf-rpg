@@ -25,6 +25,9 @@ and run left to right.
                     its footer and legend are read in the state where they exist,
                     and exits 1 on any failure or unmeasurable text
 
+  --net NAME        prints the network weight seen since the page started (per file,
+                    grouped, with the models/ subtotal) and saves NAME.net.json
+
 Examples:
   # a single question
   mise exec python@3.14.6 -- python tools/probe.py --js "__dbg.me.pos.toArray()"
@@ -357,6 +360,49 @@ def medir_contraste(pg):
                 ".forEach(e=>e.remove());}")
     return fallos + sin_medir
 
+def red(n):
+    """Bytes as a short human figure (KB/MB with one decimal)."""
+    if n >= 1024 * 1024:
+        return "%.2f MB" % (n / 1048576.0)
+    if n >= 1024:
+        return "%.1f KB" % (n / 1024.0)
+    return "%d B" % n
+
+
+def informe_red(registro, nombre, out):
+    """Prints the network weight and saves it as JSON for comparing before/after.
+
+    Each entry is (url, resource_type, bytes); the report groups by folder so
+    the models/ subtotal — the number that matters for the first load — shows up
+    on its own line instead of hidden among vendor files.
+    """
+    total = sum(b for _u, _t, b in registro)
+    grupos, modelos = {}, {"__n": 0, "__b": 0}
+    for url, tipo, size in registro:
+        ruta = url.split("?")[0]
+        rel = ruta.split("/", 3)[-1] if "://" in ruta else ruta
+        clave = rel.rsplit("/", 1)[0] + "/" if "/" in rel else "(root)"
+        g = grupos.setdefault(clave, {"n": 0, "b": 0})
+        g["n"] += 1
+        g["b"] += size
+        if "/models/" in "/" + rel:
+            modelos["__n"] += 1
+            modelos["__b"] += size
+    print("[net] %s: %d requests, %s total" % (nombre, len(registro), red(total)), flush=True)
+    for clave in sorted(grupos, key=lambda k: -grupos[k]["b"]):
+        g = grupos[clave]
+        print("[net]   %-34s %3d files %10s" % (clave[:34], g["n"], red(g["b"])), flush=True)
+    print("[net] models/ subtotal: %d files, %s" % (modelos["__n"], red(modelos["__b"])), flush=True)
+    for url, tipo, size in sorted(registro, key=lambda r: -r[2])[:8]:
+        print("[net]   %10s  %s" % (red(size), url.split("/", 3)[-1][:96]), flush=True)
+    ruta = os.path.join(out, nombre + ".net.json")
+    with open(ruta, "w", encoding="utf-8") as fh:
+        json.dump({"total": total, "models_bytes": modelos["__b"],
+                   "models_files": modelos["__n"],
+                   "requests": [{"url": u, "type": t, "bytes": b} for u, t, b in registro]},
+                  fh, indent=1)
+    print("[net] saved " + ruta, flush=True)
+
 
 def boot(pg, player, timeout_ms=45000):
     """Waits for the loading screen to finish: either you are already in the kingdom
@@ -426,6 +472,9 @@ def main(argv):
                     help="evaluates an expression inside the peer page")
     ap.add_argument("--contrast", action="store_true",
                     help="measures WCAG AA contrast of the HUD over the scene behind it")
+
+    ap.add_argument("--net", action="append", metavar="NAME",
+                    help="prints the network weight seen so far and saves NAME.net.json")
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
     args = ap.parse_args(argv)
@@ -436,7 +485,7 @@ def main(argv):
             cola.append((a, argv[i + 1:i + 3])); i += 3
         elif a in ("--look", "--wait"):
             cola.append((a, [argv[i + 1]])); i += 2
-        elif a in ("--js", "--shot", "--peer", "--peer-js"):
+        elif a in ("--js", "--shot", "--peer", "--peer-js", "--net"):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a == "--offline":
             cola.append((a, [argv[i + 1]])); i += 2
@@ -462,6 +511,25 @@ def main(argv):
             errores = []
             peer = {"ctx": None, "pg": None}
             pg.on("pageerror", lambda e: errores.append(str(e)[:300]))
+            red_net = []          # (url, resource_type, bytes) for --net
+
+            def anotar_red(resp):
+                try:
+                    if "://" not in resp.url or resp.url.startswith("data:"):
+                        return
+                    cabeceras = resp.headers or {}
+                    crudo = cabeceras.get("content-length")
+                    size = int(crudo) if crudo else 0
+                    if not size:
+                        try:
+                            size = len(resp.body())
+                        except Exception:
+                            size = 0
+                    red_net.append((resp.url, resp.request.resource_type, size))
+                except Exception:
+                    pass
+
+            pg.on("response", anotar_red)
             if args.log_put:
                 def registrar_salida(req):
                     try:
@@ -583,6 +651,8 @@ def main(argv):
                     pg.reload(wait_until="load")
                     boot(pg, quien)
                     print("[reload] back in the game (%d PUTs so far)" % cuenta[0], flush=True)
+                elif nombre == "--net":
+                    informe_red(red_net, vals[0], args.out)
                 elif nombre == "--puts":
                     print("[puts] %d" % cuenta[0], flush=True)
                 elif nombre == "--contrast":

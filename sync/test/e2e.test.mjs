@@ -57,6 +57,7 @@ const child = spawn('npx', [
   '--var', 'RATE_SYNC:40',
   '--var', 'RATE_ADMIN:40',
   '--var', 'RATE_REALM:40',
+  '--var', 'RATE_RECOVER:40',
 ], { cwd: HERE, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
 
 let ready;
@@ -249,6 +250,38 @@ const room = async () => (await (await fetch(`${BASE}/reino/0`)).json()).en_la_z
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(await room(), 0, 'leaving the room empties it');
   done('presence: 4001 without the proof, live count is proven sockets');
+}
+
+/* ------------------------------------------------------------- recovery -- */
+/* [P1#38] The token is the only way to carry the code without retyping it:
+ * minted from the session that holds the code, redeemed once on the other
+ * device, worth nothing afterwards. Real D1, real SQL, no stubs. */
+{
+  const mint = (code) => fetch(`${BASE}/p/${code}/handoff`, { method: 'POST' });
+  const redeem = (t) => fetch(`${BASE}/handoff/${t}`, { method: 'POST' });
+
+  const g = await fetch(`${BASE}/p/${CODE}/handoff`);
+  assert.equal(g.status, 405, 'minting is POST only');
+
+  const m = await mint(CODE);
+  assert.equal(m.status, 201);
+  const { token, exp, ttl } = await m.json();
+  assert.match(token, /^[0-9A-HJKMNP-TV-Z]{32}$/, '32 Crockford chars');
+  assert.equal(ttl, 600);
+  assert.ok(exp > Date.now(), 'the token carries its expiry');
+
+  const r = await redeem(token);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { code: CODE }, 'the token hands back the code');
+
+  const twice = await redeem(token);
+  assert.equal(twice.status, 404, 'a real D1 keeps the single use');
+
+  const fresh = await (await mint(CODE)).json();
+  assert.notEqual(fresh.token, token, 'every mint is a new 160-bit token');
+  assert.equal((await fetch(`${BASE}/handoff/${fresh.token}`)).status, 405,
+    'a scanner GETting the link never burns it');
+  done('handoff: mint -> redeem once -> 404, over real D1');
 }
 
 /* ------------------------------------------------------ HTTP burst (last) */
