@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-17 09:42 UTC -->
+<!-- build 2026-12-22 19:23 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -153,6 +153,27 @@
   #codeCard small{display:block;color:#8d8272;font-size:10.5px;line-height:1.55;letter-spacing:.04em}
   #codeCard button{margin-top:10px;padding:7px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.16);
                    background:rgba(255,255,255,.06);color:#d8ccb4;font:inherit;font-size:11px;cursor:pointer;letter-spacing:.1em}
+  /* ---------- recovery inside the code card ---------- */
+  /* the card grew with the QR: on a phone it has to scroll, not run off screen */
+  #codeCard{max-height:92vh;overflow-y:auto;overscroll-behavior:contain}
+  #ccRec{margin-top:12px;border-top:1px solid rgba(255,255,255,.10);padding-top:11px;text-align:left}
+  #ccRec h4{margin:0 0 4px;font-size:10px;letter-spacing:.16em;color:#c2b597;font-weight:600}
+  #ccRec p{margin:0 0 9px;color:#8d8272;font-size:10.5px;line-height:1.5;letter-spacing:.03em}
+  #ccRec button{width:100%;margin-top:6px}
+  #ccRec .fila{display:flex;gap:6px;margin-top:6px}
+  #ccRec .fila input{flex:1;min-width:0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);
+                     color:#f2e8cf;border-radius:8px;padding:7px 9px;font:inherit;font-size:10.5px;
+                     letter-spacing:.02em;text-transform:none;text-align:left;outline:none}
+  #ccRec .fila button{width:auto;margin-top:0;padding:7px 12px;flex:0 0 auto}
+  #ccRecBox{display:none;margin-top:9px}
+  #ccRecBox.on{display:block}
+  #ccQrBox{background:#fff;border-radius:8px;padding:7px;display:inline-block;line-height:0}
+  #ccQr{width:168px;height:168px;display:block;image-rendering:pixelated}
+  #ccLink{display:block;margin-top:6px;color:#6f675a;font-size:9px;line-height:1.4;word-break:break-all;
+          letter-spacing:.02em;text-align:left}
+  #ccTtl{display:block;margin-top:3px;color:#c2b597;font-size:9.5px;letter-spacing:.1em}
+  #ccRecNota{display:block;margin-top:7px;min-height:12px;color:#e08a7a;font-size:10px;line-height:1.4;
+             letter-spacing:.02em}
   /* ---------- character creation ---------- */
   #chargen{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:flex-end;
            background:linear-gradient(90deg,rgba(6,9,13,.10) 0%,rgba(6,9,13,.10) 46%,rgba(6,9,13,.72) 62%,rgba(6,9,13,.92) 100%);
@@ -766,6 +787,22 @@ body:has(#confirm.on) #idioma{ display:none }
   <small>Apúntalo. Con él vuelves a tu partida desde cualquier navegador, y también abre tus flashcards.</small>
   <button id="ccCopy">COPIAR</button>
   <button id="ccClose">YA LO TENGO</button>
+  <div id="ccRec">
+    <h4>RECUPERAR EN OTRO DISPOSITIVO</h4>
+    <p>Si pierdes este navegador, el código se va contigo. Llévalo a otro sitio: escanea el código con el móvil o mándalo a un canal tuyo.</p>
+    <button id="ccRecGo">MOSTRAR EL CÓDIGO QR</button>
+    <div id="ccRecBox">
+      <div id="ccQrBox"><canvas id="ccQr" width="37" height="37"></canvas></div>
+      <span id="ccLink"></span>
+      <span id="ccTtl"></span>
+    </div>
+    <button id="ccMail">MANDAR EL CÓDIGO A MI CORREO</button>
+    <div class="fila">
+      <input id="ccUrl" placeholder="https://mi-canal" autocomplete="off" spellcheck="false">
+      <button id="ccSend">ENVIAR</button>
+    </div>
+    <span id="ccRecNota"></span>
+  </div>
 </div>
 <div id="chargen" class="off">
   <div class="cg">
@@ -876,7 +913,7 @@ addEventListener('unhandledrejection', ev => {
 
 // ================= language (es / en) =================
 const I18N_KEY = 'ccarf_idioma';
-const DICC = {"El Reino de las Cartas": "The Kingdom of Cards", "PV": "HP", "EXP": "EXP", "AGENTES": "AGENTS", "HERRAMIENTAS": "TOOLS", "CONFIGURACIÓN": "CONFIGURATION", "CONTEXTO": "CONTEXT", "PROMPTING": "PROMPTING", "CAMINO · ENTRE ZONAS": "ROAD · BETWEEN ZONES", "PRADERA": "MEADOW", "DESIERTO": "DESERT", "NIEVE": "SNOW", "BOSQUE": "FOREST", "SABANA": "SAVANNA", "Pradera": "Meadow", "Desierto": "Desert", "Nieve": "Snow", "Bosque": "Forest", "Sabana": "Savanna", "desierto": "desert", "nieve": "snow", "bosque": "forest", "pradera": "meadow", "sabana": "savanna", "plato": "dish", "Ración": "Ration", "Bebida": "Drink", "Plato caliente": "Hot dish", "racion": "ration", "bebida": "drink", "EL REINO DE LAS CARTAS": "THE KINGDOM OF CARDS", "cargando el mundo": "loading the world", "preparando el reino": "preparing the kingdom", "levantando el mapa…": "raising the map…", "buscando tu partida": "looking for your game", "buscando tu partida…": "looking for your game…", "jugador": "player", "CÓDIGO": "CODE", "claudes": "claudes", "TÚ": "YOU", "CRIATURA": "CREATURE", "criatura": "creature", "criatura · ": "creature · ", "jefe": "boss", "guardián": "guardian", "errante": "wanderer", "otro jugador": "another player", "el rival": "the rival", "la criatura": "the creature", "· rival ": "· rival ", "· jugador": "· player", "· tú": "· you", "Duplicado": "Duplicate", "Si ya tienes tu código, entra donde lo dejaste. Si es tu primera vez, crea un personaje y te damos uno.": "If you already have your code, pick up where you left off. First time here? Create a character and we will give you one.", "ENTRAR": "ENTER", "CREAR UN PERSONAJE": "CREATE A CHARACTER", "El código es tu única llave: guárdalo. Sirve también para tus flashcards.": "The code is your only key: keep it. It also opens your flashcards.", "TU CÓDIGO DE JUGADOR": "YOUR PLAYER CODE", "Apúntalo. Con él vuelves a tu partida desde cualquier navegador, y también abre tus flashcards.": "Write it down. With it you return to your game from any browser, and it opens your flashcards too.", "COPIAR": "COPY", "COPIADO": "COPIED", "YA LO TENGO": "I HAVE IT", "FORJA TU AVATAR": "FORGE YOUR AVATAR", "Elige nombre, personaje y en qué posada despiertas.": "Pick a name, a character and the inn where you wake up.", "NOMBRE": "NAME", "PERSONAJE": "CHARACTER", "ALTURA": "HEIGHT", "ZONA DE SALIDA": "STARTING ZONE", "ENTRAR AL REINO": "ENTER THE KINGDOM", "entrar al reino": "enter the kingdom", "POSADA": "INN", "posada": "inn", "¿Qué te pongo?": "What can I get you?", "TE HAN VENCIDO": "YOU HAVE BEEN BEATEN", "despertando en la posada…": "waking up at the inn…", "Un código tiene 10 caracteres. Ejemplo: 7KD2M-9QWRT": "A code is 10 characters long. Example: 7KD2M-9QWRT", "no existe ninguna partida con ese código.": "no game exists with that code.", "no se pudo conectar. Revisa la conexión e inténtalo otra vez.": "could not connect. Check your connection and try again.", "no se pudo cargar el personaje": "the character could not be loaded", "ERROR CARGANDO EL MODELO:": "ERROR LOADING THE MODEL:", "duelo": "duel", "pvp": "pvp", "duelo pvp": "pvp duel", "escapar": "flee", "duelo ganado": "duel won", "duelo perdido": "duel lost", "escapas del combate": "you slip out of the fight", "empate": "draw", "Dejar el combate": "Leave the fight", "Te quedas sin vida en mitad del duelo.": "You run out of health mid-duel.", "Has perdido. No hay experiencia: el fallo ya costó vida.": "You lost. No experience: the mistake already cost health.", "Empate: nadie cede. Sin premio para ninguno.": "A draw: nobody yields. No prize for either of you.", "Te escabulles del combate sin perder experiencia: estabas en el suelo del nivel.": "You slip out of the fight without losing experience: you were already at the floor of your level.", "Vas a escaparte sin perder experiencia, porque ya estás en el suelo de tu nivel. La criatura no muere.": "You will slip away without losing experience, because you are already at the floor of your level. The creature does not die.", "Te reta a un duelo de ": "Challenges you to a duel of ", "Reto de ": "Challenge from ", "preguntas. Los dos peleáis con la vida que lleváis: cada fallo duele.": "questions. You both fight with the health you carry: every miss hurts.", "esperando al rival…": "waiting for the rival…", "se lleva la experiencia.": "takes the experience.", "para ganar.": "to win.", "sin fallos": "no mistakes", "sin responder": "unanswered", "acierta": "hit", "aciertas": "hits", "falla": "miss", "fallas": "misses", "fallaste ": "you missed ", "pregunta": "question", "preguntas": "questions", "¿Qué te pongo? ": "What can I get you? ", "te ha visto": "has seen you", "algo se mueve entre la maleza": "something moves in the undergrowth", "acércate y te atacará": "get closer and it will attack", "demasiado lejos: acércate para pelear": "too far: get closer to fight", "demasiado lejos: acércate para retarlo": "too far: get closer to challenge him", "clic = retar": "click = challenge", "te reta — pulsa E para aceptar": "challenges you — press E to accept", "retas a ": "you challenge ", "— espera su respuesta": "— waiting for their answer", "aceptas el reto de ": "you accept the challenge from ", "rechazas el reto de ": "you turn down the challenge from ", "— pulsa E para entrar": "— press E to enter", "comes con calma": "you eat in peace", "comes caliente": "you eat it hot", "un trago rápido": "a quick swig", "duermes hasta el alba": "you sleep until dawn", "se te ha caído la comida": "you dropped your food", "el campo de fuerza cede al nivel ": "the force field yields at level ", "campo de fuerza: hace falta nivel ": "force field: you need level ", "la plaza abre al nivel 5": "the plaza opens at level 5", "anda por el reino": "walk the kingdom", "vuelves al reino,": "you return to the kingdom,", "despiertas en la posada con la mitad de la vida": "you wake up at the inn with half your health", "despiertas en la ": "you wake up at the ", "— vida máxima ": "— max health ", "— vida al ": "— health at ", "remoto sin modelo": "remote without model", "no carga": "not loading", "subes a nivel ": "you reach level ", "el reino": "the kingdom", "idioma": "language", "ajustes": "settings", "Elige el idioma de la interfaz. Las preguntas y las explicaciones siguen en inglés.": "Pick the interface language. The questions and explanations stay in English.", "teclas": "keys", "cerrar": "close", "Eres aspirante a Nombrado Caballero CCAR-F.": "You are a candidate to be Named Knight CCAR-F.", "Este es el Anthropic Kingdom, y aquí el nombre no se regala: se gana cazando criaturas y batiendo a otros aspirantes.": "This is the Anthropic Kingdom, and here the name is not given away: you earn it hunting creatures and beating other candidates.", "El reino es el temario.": "The kingdom is the syllabus.", "Cinco dominios, los mismos del examen —fundamentos, contexto, seguridad, despliegue y evaluación—, uno por región.": "Five domains, the same ones as in the exam —foundations, context, safety, deployment and evaluation—, one per region.", "Cazar.": "Hunt.", "Cada criatura guarda una pregunta de su dominio. Te ve, se acerca y te planta cara: una pregunta, sesenta segundos. Aciertas y cae; fallas y te quita vida. Los jefes aguantan varios asaltos y pagan más.": "Every creature holds a question from its domain. It sees you, closes in and stands its ground: one question, sixty seconds. Answer right and it falls; miss and it takes health. Bosses take several rounds and pay more.", "Retar.": "Challenge.", "Contra otro jugador son cinco preguntas y 25 de daño por fallo, con la vida que lleváis. Pulsa": "Against another player it is five questions and 25 damage per miss, with the health you both carry. Press", "con alguien cerca.": "with someone nearby.", "Crecer.": "Grow.", "Cada acierto deja experiencia: 144 por nivel, hasta el nivel 5. Al llegar se te nombra": "Every hit leaves experience: 144 per level, up to level 5. When you get there you are named", "Caballero CCAR-F": "Knight CCAR-F", "Caer.": "Fall.", "Despiertas en la posada con la mitad de la vida, y cualquier pelea en curso se cancela.": "You wake up at the inn with half your health, and any fight in progress is cancelled.", "Repasar.": "Review.", "Cada pelea queda en el registro de abajo a la izquierda; el enlace": "Every fight stays in the log at the bottom left; the link", "ver combate": "view fight", "abre lo que contestaste, lo correcto y por qué.": "opens what you answered, what was right and why.", "mover": "move", "ratón": "mouse", "cámara": "camera", "girar la cámara": "turn the camera", "zoom": "zoom", "Shift": "Shift", "correr": "run", "hablar": "talk", "hablar en la posada · aceptar un reto": "talk at the inn · accept a challenge", "clic": "click", "seleccionar criatura o jugador": "select a creature or a player", "retar a otro jugador": "challenge another player", "escapar del combate": "flee the fight", "Esc": "Esc", "soltar la selección": "drop the selection", "teclas y controles": "keys and controls", "Repaso del combate": "Combat review", "contra ": "against ", "resultado: ": "result: ", "aciertos ": "correct ", " de ": " of ", "fallos ": "misses ", "ganado": "won", "perdido": "lost", "caíste": "you fell", "escapaste": "you escaped", "cada fallo te costó vida; bastaba": "every miss cost you health; it was enough with", "1 acierto": "1 correct answer", " aciertos": " correct answers", "sin un solo fallo: nada que corregir.": "not a single miss: nothing to fix.", "pregunta ": "question ", "tu respuesta:": "your answer:", "la buena:": "the right one:", "✓ correcta": "✓ correct", "× fallo": "× miss", "tus estadísticas": "your statistics", "victorias por mazo": "wins by deck", "racha actual": "current streak", "tiempo medio de partida": "average duel duration", "[combate]": "[fight]", "[pvp]": "[pvp]", "[zona]": "[zone]", "venciste a": "you beat", "perdiste con": "you lost to", "escapaste de": "you escaped from", "empataste con": "you drew with", "caíste ante": "you fell to", "aceptar": "accept", "el registro esta vacio": "the log is empty", "todavia no has peleado": "you have not fought yet", "todavia no tienes codigo": "you have no code yet", "no hay nadie a quien retar cerca": "nobody to challenge nearby", "tu codigo de jugador": "your player code", "mostrar u ocultar el registro": "show or hide the log", "no hay nadie a quien retar": "there is nobody to challenge", "entras en": "you enter", "Este navegador no puede dibujar en 3d": "This browser cannot draw in 3d", "El Reino de las Cartas necesita WebGL y aquí está desactivado, así que no hay manera de montar el mundo.": "The Kingdom of Cards needs WebGL and it is disabled here, so there is no way to build the world.", "Activa la aceleración por hardware en los ajustes del navegador y vuelve a abrir esta página.": "Turn on hardware acceleration in the browser settings and reopen this page.", "En Chrome o Edge: «Usar gráficos acelerados cuando estén disponibles».": "In Chrome or Edge: “Use graphics acceleration when available”.", "Si estás en un escritorio remoto, una máquina virtual o con los controladores gráficos bloqueados, prueba en otro equipo.": "If you are on a remote desktop, a virtual machine or with the graphics drivers blocked, try another machine.", "En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».": "In Safari: Settings → Advanced → “Use hardware acceleration”.", "tu código de jugador": "your player code", "GUARDIÁN": "GUARDIAN", "RIVAL": "RIVAL", "duelo real": "live duel", "duelo espejo": "mirror duel", "tú": "you", "y": "and", "vida": "health", "experiencia": "experience", "ficha": "card", "continuar": "continue", "seguir": "continue", "seguir luchando": "keep fighting", "rechazar": "turn down", "correcto.": "correct.", "fallo.": "miss.", "sin respuesta.": "no answer.", "se acabó el tiempo — pierdes vida.": "time ran out — you lose health.", "el tiempo se agotó: pierdes el duelo.": "time ran out: you lose the duel.", "nadie cede: sin premio.": "nobody yields: no reward.", "Has ganado.": "You won.", "Criatura vencida.": "Creature defeated.", "ganas el duelo.": "you win the duel.", "pierdes el duelo.": "you lose the duel.", "aciertas y ": "you hit and ", "fallas y ": "you miss and ", "los dos acertáis.": "you both hit.", "los dos falláis.": "you both miss.", "Te escabulles del combate.": "You slip out of the fight.", "y a otra cosa.": "and on to other things.", "Vas a escaparte del combate y perder": "You will slip out of the fight and lose", "La criatura no muere: solo te alejas.": "The creature does not die: it only moves you away.", "ayuda y teclas": "help and keys", "cómo te llamas": "what should we call you", "salir del combate": "leave the fight", "salir del combate perdiendo un poco de experiencia": "leave the fight losing a little experience", "El Reino de las Cartas necesita": "The Kingdom of Cards needs", "y aquí está desactivado, así que no hay manera de montar el mundo.": "and it is disabled here, so there is no way to build the world.", "En Chrome o Edge:": "In Chrome or Edge:", "«Usar gráficos acelerados cuando estén disponibles».": "“Use graphics acceleration when available”.", "Activa la ": "Turn on the ", "aceleración por hardware": "hardware acceleration", "en los ajustes del navegador": "in the browser settings", "y vuelve a abrir esta página.": "and reopen this page.", "así que no hay manera de montar el mundo.": "so there is no way to build the world.", "E o el botón = pelear": "E or the button = fight", "pelear": "fight", "nivel": "level", "alguien": "someone", "sin que te reten": "without holding you", "este navegador no puede dibujar en 3d": "this browser cannot draw in 3d", "y aquí está desactivado,": "and it is disabled here,", "tú aciertas": "you hit", "tú fallas": "you miss", "· rival acierta": "· the rival hits", "· rival falla": "· the rival misses", "sales del duelo.": "you leave the duel.", "el rival se queda con él.": "the rival keeps the win.", "Abandonar el duelo": "give up the duel", "Sales del duelo y": "you leave the duel and", "el rival conserva la victoria": "the rival keeps the win", ". Úsalo si el rival desapareció o dejó de contestar.": ". use it if the rival vanished or stopped answering.", "abandonar": "give up", "seguir peleando": "keep fighting", "el reto de": "the challenge from", "ya no vale": "is no longer valid", "este juego necesita javascript": "this game needs javascript", "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.", "Para arrancar necesita": "to start you need", "activado y un navegador con soporte de": "enabled and a browser with support for", "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom."};
+const DICC = {"El Reino de las Cartas": "The Kingdom of Cards", "PV": "HP", "EXP": "EXP", "AGENTES": "AGENTS", "HERRAMIENTAS": "TOOLS", "CONFIGURACIÓN": "CONFIGURATION", "CONTEXTO": "CONTEXT", "PROMPTING": "PROMPTING", "CAMINO · ENTRE ZONAS": "ROAD · BETWEEN ZONES", "PRADERA": "MEADOW", "DESIERTO": "DESERT", "NIEVE": "SNOW", "BOSQUE": "FOREST", "SABANA": "SAVANNA", "Pradera": "Meadow", "Desierto": "Desert", "Nieve": "Snow", "Bosque": "Forest", "Sabana": "Savanna", "desierto": "desert", "nieve": "snow", "bosque": "forest", "pradera": "meadow", "sabana": "savanna", "plato": "dish", "Ración": "Ration", "Bebida": "Drink", "Plato caliente": "Hot dish", "racion": "ration", "bebida": "drink", "EL REINO DE LAS CARTAS": "THE KINGDOM OF CARDS", "cargando el mundo": "loading the world", "preparando el reino": "preparing the kingdom", "levantando el mapa…": "raising the map…", "buscando tu partida": "looking for your game", "buscando tu partida…": "looking for your game…", "jugador": "player", "CÓDIGO": "CODE", "claudes": "claudes", "TÚ": "YOU", "CRIATURA": "CREATURE", "criatura": "creature", "criatura · ": "creature · ", "jefe": "boss", "guardián": "guardian", "errante": "wanderer", "otro jugador": "another player", "el rival": "the rival", "la criatura": "the creature", "· rival ": "· rival ", "· jugador": "· player", "· tú": "· you", "Duplicado": "Duplicate", "Si ya tienes tu código, entra donde lo dejaste. Si es tu primera vez, crea un personaje y te damos uno.": "If you already have your code, pick up where you left off. First time here? Create a character and we will give you one.", "ENTRAR": "ENTER", "CREAR UN PERSONAJE": "CREATE A CHARACTER", "El código es tu única llave: guárdalo. Sirve también para tus flashcards.": "The code is your only key: keep it. It also opens your flashcards.", "TU CÓDIGO DE JUGADOR": "YOUR PLAYER CODE", "Apúntalo. Con él vuelves a tu partida desde cualquier navegador, y también abre tus flashcards.": "Write it down. With it you return to your game from any browser, and it opens your flashcards too.", "COPIAR": "COPY", "COPIADO": "COPIED", "YA LO TENGO": "I HAVE IT", "FORJA TU AVATAR": "FORGE YOUR AVATAR", "Elige nombre, personaje y en qué posada despiertas.": "Pick a name, a character and the inn where you wake up.", "NOMBRE": "NAME", "PERSONAJE": "CHARACTER", "ALTURA": "HEIGHT", "ZONA DE SALIDA": "STARTING ZONE", "ENTRAR AL REINO": "ENTER THE KINGDOM", "entrar al reino": "enter the kingdom", "POSADA": "INN", "posada": "inn", "¿Qué te pongo?": "What can I get you?", "TE HAN VENCIDO": "YOU HAVE BEEN BEATEN", "despertando en la posada…": "waking up at the inn…", "Un código tiene 10 caracteres. Ejemplo: 7KD2M-9QWRT": "A code is 10 characters long. Example: 7KD2M-9QWRT", "no existe ninguna partida con ese código.": "no game exists with that code.", "no se pudo conectar. Revisa la conexión e inténtalo otra vez.": "could not connect. Check your connection and try again.", "no se pudo cargar el personaje": "the character could not be loaded", "ERROR CARGANDO EL MODELO:": "ERROR LOADING THE MODEL:", "RECUPERAR EN OTRO DISPOSITIVO": "RECOVER ON ANOTHER DEVICE", "Si pierdes este navegador, el código se va contigo. Llévalo a otro sitio: escanea el código con el móvil o mándalo a un canal tuyo.": "If you lose this browser, the code goes with it. Carry it somewhere else: scan the code with your phone, or send it to a channel of your own.", "MOSTRAR EL CÓDIGO QR": "SHOW THE QR CODE", "MANDAR EL CÓDIGO A MI CORREO": "MAIL THE CODE TO ME", "ENVIAR": "SEND", "https://mi-canal": "https://my-channel", "ese enlace de traspaso ya se usó o caducó.": "that transfer link was already used or has expired.", "no se pudo preparar el traspaso. Revisa la conexión e inténtalo otra vez.": "the transfer could not be prepared. Check your connection and try again.", "sin código": "no code", "escribe la dirección de tu canal: https://…": "type the address of your channel: https://…", "enviando…": "sending…", "demasiados envíos seguidos: espera un minuto.": "too many sends in a row: wait a minute.", "esa dirección no sirve. Tiene que ser una URL https pública.": "that address will not do. It has to be a public https URL.", "enviado a tu canal. Ya puedes cerrar esta ventana.": "sent to your channel. You can close this window now.", "tu canal no respondió. Prueba con otra dirección.": "your channel did not answer. Try another address.", "Tu código del Reino de las Cartas: ": "Your Kingdom of Cards code: ", "Enlace directo (caduca en 10 minutos): ": "Direct link (expires in 10 minutes): ", "Entra en ": "Go to ", " y pega el código.": " and paste the code.", "Mi código del Reino de las Cartas": "My Kingdom of Cards code", "duelo": "duel", "pvp": "pvp", "duelo pvp": "pvp duel", "escapar": "flee", "duelo ganado": "duel won", "duelo perdido": "duel lost", "escapas del combate": "you slip out of the fight", "empate": "draw", "Dejar el combate": "Leave the fight", "Te quedas sin vida en mitad del duelo.": "You run out of health mid-duel.", "Has perdido. No hay experiencia: el fallo ya costó vida.": "You lost. No experience: the mistake already cost health.", "Empate: nadie cede. Sin premio para ninguno.": "A draw: nobody yields. No prize for either of you.", "Te escabulles del combate sin perder experiencia: estabas en el suelo del nivel.": "You slip out of the fight without losing experience: you were already at the floor of your level.", "Vas a escaparte sin perder experiencia, porque ya estás en el suelo de tu nivel. La criatura no muere.": "You will slip away without losing experience, because you are already at the floor of your level. The creature does not die.", "Te reta a un duelo de ": "Challenges you to a duel of ", "Reto de ": "Challenge from ", "preguntas. Los dos peleáis con la vida que lleváis: cada fallo duele.": "questions. You both fight with the health you carry: every miss hurts.", "esperando al rival…": "waiting for the rival…", "se lleva la experiencia.": "takes the experience.", "para ganar.": "to win.", "sin fallos": "no mistakes", "sin responder": "unanswered", "acierta": "hit", "aciertas": "hits", "falla": "miss", "fallas": "misses", "fallaste ": "you missed ", "pregunta": "question", "preguntas": "questions", "¿Qué te pongo? ": "What can I get you? ", "te ha visto": "has seen you", "algo se mueve entre la maleza": "something moves in the undergrowth", "acércate y te atacará": "get closer and it will attack", "demasiado lejos: acércate para pelear": "too far: get closer to fight", "demasiado lejos: acércate para retarlo": "too far: get closer to challenge him", "clic = retar": "click = challenge", "te reta — pulsa E para aceptar": "challenges you — press E to accept", "retas a ": "you challenge ", "— espera su respuesta": "— waiting for their answer", "aceptas el reto de ": "you accept the challenge from ", "rechazas el reto de ": "you turn down the challenge from ", "— pulsa E para entrar": "— press E to enter", "comes con calma": "you eat in peace", "comes caliente": "you eat it hot", "un trago rápido": "a quick swig", "duermes hasta el alba": "you sleep until dawn", "se te ha caído la comida": "you dropped your food", "el campo de fuerza cede al nivel ": "the force field yields at level ", "campo de fuerza: hace falta nivel ": "force field: you need level ", "la plaza abre al nivel 5": "the plaza opens at level 5", "anda por el reino": "walk the kingdom", "vuelves al reino,": "you return to the kingdom,", "despiertas en la posada con la mitad de la vida": "you wake up at the inn with half your health", "despiertas en la ": "you wake up at the ", "— vida máxima ": "— max health ", "— vida al ": "— health at ", "remoto sin modelo": "remote without model", "no carga": "not loading", "subes a nivel ": "you reach level ", "el reino": "the kingdom", "idioma": "language", "ajustes": "settings", "Elige el idioma de la interfaz. Las preguntas y las explicaciones siguen en inglés.": "Pick the interface language. The questions and explanations stay in English.", "teclas": "keys", "cerrar": "close", "Eres aspirante a Nombrado Caballero CCAR-F.": "You are a candidate to be Named Knight CCAR-F.", "Este es el Anthropic Kingdom, y aquí el nombre no se regala: se gana cazando criaturas y batiendo a otros aspirantes.": "This is the Anthropic Kingdom, and here the name is not given away: you earn it hunting creatures and beating other candidates.", "El reino es el temario.": "The kingdom is the syllabus.", "Cinco dominios, los mismos del examen —fundamentos, contexto, seguridad, despliegue y evaluación—, uno por región.": "Five domains, the same ones as in the exam —foundations, context, safety, deployment and evaluation—, one per region.", "Cazar.": "Hunt.", "Cada criatura guarda una pregunta de su dominio. Te ve, se acerca y te planta cara: una pregunta, sesenta segundos. Aciertas y cae; fallas y te quita vida. Los jefes aguantan varios asaltos y pagan más.": "Every creature holds a question from its domain. It sees you, closes in and stands its ground: one question, sixty seconds. Answer right and it falls; miss and it takes health. Bosses take several rounds and pay more.", "Retar.": "Challenge.", "Contra otro jugador son cinco preguntas y 25 de daño por fallo, con la vida que lleváis. Pulsa": "Against another player it is five questions and 25 damage per miss, with the health you both carry. Press", "con alguien cerca.": "with someone nearby.", "Crecer.": "Grow.", "Cada acierto deja experiencia: 144 por nivel, hasta el nivel 5. Al llegar se te nombra": "Every hit leaves experience: 144 per level, up to level 5. When you get there you are named", "Caballero CCAR-F": "Knight CCAR-F", "Caer.": "Fall.", "Despiertas en la posada con la mitad de la vida, y cualquier pelea en curso se cancela.": "You wake up at the inn with half your health, and any fight in progress is cancelled.", "Repasar.": "Review.", "Cada pelea queda en el registro de abajo a la izquierda; el enlace": "Every fight stays in the log at the bottom left; the link", "ver combate": "view fight", "abre lo que contestaste, lo correcto y por qué.": "opens what you answered, what was right and why.", "mover": "move", "ratón": "mouse", "cámara": "camera", "girar la cámara": "turn the camera", "zoom": "zoom", "Shift": "Shift", "correr": "run", "hablar": "talk", "hablar en la posada · aceptar un reto": "talk at the inn · accept a challenge", "clic": "click", "seleccionar criatura o jugador": "select a creature or a player", "retar a otro jugador": "challenge another player", "escapar del combate": "flee the fight", "Esc": "Esc", "soltar la selección": "drop the selection", "teclas y controles": "keys and controls", "Repaso del combate": "Combat review", "contra ": "against ", "resultado: ": "result: ", "aciertos ": "correct ", " de ": " of ", "fallos ": "misses ", "ganado": "won", "perdido": "lost", "caíste": "you fell", "escapaste": "you escaped", "cada fallo te costó vida; bastaba": "every miss cost you health; it was enough with", "1 acierto": "1 correct answer", " aciertos": " correct answers", "sin un solo fallo: nada que corregir.": "not a single miss: nothing to fix.", "pregunta ": "question ", "tu respuesta:": "your answer:", "la buena:": "the right one:", "✓ correcta": "✓ correct", "× fallo": "× miss", "tus estadísticas": "your statistics", "victorias por mazo": "wins by deck", "racha actual": "current streak", "tiempo medio de partida": "average duel duration", "[combate]": "[fight]", "[pvp]": "[pvp]", "[zona]": "[zone]", "venciste a": "you beat", "perdiste con": "you lost to", "escapaste de": "you escaped from", "empataste con": "you drew with", "caíste ante": "you fell to", "aceptar": "accept", "el registro esta vacio": "the log is empty", "todavia no has peleado": "you have not fought yet", "todavia no tienes codigo": "you have no code yet", "no hay nadie a quien retar cerca": "nobody to challenge nearby", "tu codigo de jugador": "your player code", "mostrar u ocultar el registro": "show or hide the log", "no hay nadie a quien retar": "there is nobody to challenge", "entras en": "you enter", "Este navegador no puede dibujar en 3d": "This browser cannot draw in 3d", "El Reino de las Cartas necesita WebGL y aquí está desactivado, así que no hay manera de montar el mundo.": "The Kingdom of Cards needs WebGL and it is disabled here, so there is no way to build the world.", "Activa la aceleración por hardware en los ajustes del navegador y vuelve a abrir esta página.": "Turn on hardware acceleration in the browser settings and reopen this page.", "En Chrome o Edge: «Usar gráficos acelerados cuando estén disponibles».": "In Chrome or Edge: “Use graphics acceleration when available”.", "Si estás en un escritorio remoto, una máquina virtual o con los controladores gráficos bloqueados, prueba en otro equipo.": "If you are on a remote desktop, a virtual machine or with the graphics drivers blocked, try another machine.", "En Safari: Ajustes → Avanzado → «Usar aceleración por hardware».": "In Safari: Settings → Advanced → “Use hardware acceleration”.", "tu código de jugador": "your player code", "GUARDIÁN": "GUARDIAN", "RIVAL": "RIVAL", "duelo real": "live duel", "duelo espejo": "mirror duel", "tú": "you", "y": "and", "vida": "health", "experiencia": "experience", "ficha": "card", "continuar": "continue", "seguir": "continue", "seguir luchando": "keep fighting", "rechazar": "turn down", "correcto.": "correct.", "fallo.": "miss.", "sin respuesta.": "no answer.", "se acabó el tiempo — pierdes vida.": "time ran out — you lose health.", "el tiempo se agotó: pierdes el duelo.": "time ran out: you lose the duel.", "nadie cede: sin premio.": "nobody yields: no reward.", "Has ganado.": "You won.", "Criatura vencida.": "Creature defeated.", "ganas el duelo.": "you win the duel.", "pierdes el duelo.": "you lose the duel.", "aciertas y ": "you hit and ", "fallas y ": "you miss and ", "los dos acertáis.": "you both hit.", "los dos falláis.": "you both miss.", "Te escabulles del combate.": "You slip out of the fight.", "y a otra cosa.": "and on to other things.", "Vas a escaparte del combate y perder": "You will slip out of the fight and lose", "La criatura no muere: solo te alejas.": "The creature does not die: it only moves you away.", "ayuda y teclas": "help and keys", "cómo te llamas": "what should we call you", "salir del combate": "leave the fight", "salir del combate perdiendo un poco de experiencia": "leave the fight losing a little experience", "El Reino de las Cartas necesita": "The Kingdom of Cards needs", "y aquí está desactivado, así que no hay manera de montar el mundo.": "and it is disabled here, so there is no way to build the world.", "En Chrome o Edge:": "In Chrome or Edge:", "«Usar gráficos acelerados cuando estén disponibles».": "“Use graphics acceleration when available”.", "Activa la ": "Turn on the ", "aceleración por hardware": "hardware acceleration", "en los ajustes del navegador": "in the browser settings", "y vuelve a abrir esta página.": "and reopen this page.", "así que no hay manera de montar el mundo.": "so there is no way to build the world.", "E o el botón = pelear": "E or the button = fight", "pelear": "fight", "nivel": "level", "alguien": "someone", "sin que te reten": "without holding you", "este navegador no puede dibujar en 3d": "this browser cannot draw in 3d", "y aquí está desactivado,": "and it is disabled here,", "tú aciertas": "you hit", "tú fallas": "you miss", "· rival acierta": "· the rival hits", "· rival falla": "· the rival misses", "sales del duelo.": "you leave the duel.", "el rival se queda con él.": "the rival keeps the win.", "Abandonar el duelo": "give up the duel", "Sales del duelo y": "you leave the duel and", "el rival conserva la victoria": "the rival keeps the win", ". Úsalo si el rival desapareció o dejó de contestar.": ". use it if the rival vanished or stopped answering.", "abandonar": "give up", "seguir peleando": "keep fighting", "el reto de": "the challenge from", "ya no vale": "is no longer valid", "este juego necesita javascript": "this game needs javascript", "es un RPG de arena en 3D que corre en tu navegador: recorres un reino con biomas, completas misiones con criaturas y ganas sus duelos de cartas.": "is a 3D arena RPG that runs in your browser: you roam a kingdom with biomes, complete missions with creatures and win their card duels.", "Para arrancar necesita": "to start you need", "activado y un navegador con soporte de": "enabled and a browser with support for", "Activa JavaScript en este sitio y recarga la página para entrar al reino.": "turn on JavaScript for this site and reload the page to enter the kingdom."};
 let IDIOMA = 'es';
 try{ IDIOMA = (localStorage.getItem(I18N_KEY) === 'en') ? 'en' : 'es'; }catch(e){}
 
@@ -2922,7 +2959,527 @@ async function iniciarSesion(){
     document.getElementById('chargen').classList.remove('off');
   };
 })();
-iniciarSesion();
+/* Minimal QR code encoder: byte mode, error correction level L, versions 1..10.
+ *
+ * The recovery card needs one QR and nothing else: a one-tap link for the
+ * other device. Pulling a QR library into the build for that would add more
+ * code than the encoder itself, so this is the encoder, written to the spec
+ * (ISO/IEC 18004) and pinned against an independent implementation by
+ * tools/test_qr.mjs: same payload, same version, same mask, same matrix.
+ *
+ * No imports and no exports: the build inlines this file into the game's
+ * module, and the test loads it with new Function().
+ */
+
+/* Version table for EC level L: [ecc codewords per block,
+ * blocks of group 1, data codewords per block of group 1,
+ * blocks of group 2, data codewords per block of group 2] */
+const QR_V = [
+  null,
+  [7, 1, 19, 0, 0], [10, 1, 34, 0, 0], [15, 1, 55, 0, 0], [20, 1, 80, 0, 0],
+  [26, 1, 108, 0, 0], [18, 2, 68, 0, 0], [20, 2, 78, 0, 0], [24, 2, 97, 0, 0],
+  [30, 2, 116, 0, 0], [18, 2, 68, 2, 69],
+];
+
+/* Alignment pattern centres per version (the spec's table for 1..10). */
+const QR_ALIN = [
+  null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38],
+  [6, 24, 42], [6, 26, 46], [6, 28, 50],
+];
+
+const QR_L = 1;          // EC level L is 0b01 in the format information
+const QR_GF_EXP = new Uint8Array(512);
+const QR_GF_LOG = new Uint8Array(256);
+
+(function qrGalois() {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x;
+    QR_GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;      // primitive polynomial of GF(256)
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+
+function qrMul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+}
+
+/** Reed-Solomon codewords for one block: the generator polynomial is built
+ *  from (x - a^i) for i in 0..grado-1, then the data is divided by it. */
+function qrRs(datos, grado) {
+  let gen = [1];
+  for (let i = 0; i < grado; i++) {
+    const siguiente = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) {
+      siguiente[j] ^= gen[j];
+      siguiente[j + 1] ^= qrMul(gen[j], QR_GF_EXP[i]);
+    }
+    gen = siguiente;
+  }
+  const resto = new Array(grado).fill(0);
+  for (const d of datos) {
+    const factor = d ^ resto[0];
+    resto.shift();
+    resto.push(0);
+    if (factor !== 0) {
+      for (let i = 0; i < grado; i++) resto[i] ^= qrMul(gen[i + 1], factor);
+    }
+  }
+  return resto;
+}
+
+function qrDatosDeVersion(v) {
+  const [, b1, d1, b2, d2] = QR_V[v];
+  return b1 * d1 + b2 * d2;
+}
+
+/** The smallest version whose data capacity fits `len` bytes. */
+function qrVersion(len) {
+  for (let v = 1; v <= 10; v++) {
+    const cabecera = v >= 10 ? 4 + 16 : 4 + 8;
+    if (Math.ceil((cabecera + 8 * len) / 8) <= qrDatosDeVersion(v)) return v;
+  }
+  throw new Error('texto demasiado largo para el QR');
+}
+
+/** Mode indicator, character count, the bytes, the terminator and the pad
+ *  codewords, as an array of codewords. */
+function qrBits(v, bytes) {
+  const bits = [];
+  const poner = (valor, ancho) => {
+    for (let i = ancho - 1; i >= 0; i--) bits.push((valor >>> i) & 1);
+  };
+  poner(0b0100, 4);                        // byte mode
+  poner(bytes.length, v >= 10 ? 16 : 8);
+  for (const b of bytes) poner(b, 8);
+  const capacidad = qrDatosDeVersion(v) * 8;
+  for (let i = 0; i < 4 && bits.length < capacidad; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const codigos = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let b = 0;
+    for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+    codigos.push(b);
+  }
+  // the spec's two pad codewords alternate until the version is full
+  for (let i = 0; codigos.length < qrDatosDeVersion(v); i++) codigos.push(i % 2 === 0 ? 0xec : 0x11);
+  return codigos;
+}
+
+/** Split into blocks, add the error correcting codewords to each and
+ *  interleave, which is the order the matrix wants. */
+function qrInterleave(v, codigos) {
+  const [ecc, b1, d1, b2, d2] = QR_V[v];
+  const bloques = [];
+  let pos = 0;
+  for (let i = 0; i < b1; i++) { bloques.push(codigos.slice(pos, pos + d1)); pos += d1; }
+  for (let i = 0; i < b2; i++) { bloques.push(codigos.slice(pos, pos + d2)); pos += d2; }
+  const salida = [];
+  const maxDatos = Math.max(...bloques.map((b) => b.length));
+  for (let i = 0; i < maxDatos; i++) {
+    for (const b of bloques) if (i < b.length) salida.push(b[i]);
+  }
+  const correcciones = bloques.map((b) => qrRs(b, ecc));
+  for (let i = 0; i < ecc; i++) {
+    for (const c of correcciones) salida.push(c[i]);
+  }
+  return salida;
+}
+
+/** Finder patterns with their separators, timing rows, alignment patterns,
+ *  the dark module and the reserved cells of the format/version information. */
+function qrFunciones(v, n, m, res) {
+  const poner = (x, y, valor) => {
+    if (x < 0 || y < 0 || x >= n || y >= n) return;
+    m[y][x] = valor ? 1 : 0;
+    res[y][x] = true;
+  };
+  const buscador = (ox, oy) => {
+    for (let y = -1; y <= 7; y++) {
+      for (let x = -1; x <= 7; x++) {
+        const dentro = x >= 0 && x <= 6 && y >= 0 && y <= 6;
+        const borde = x === 0 || x === 6 || y === 0 || y === 6;
+        const centro = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+        poner(ox + x, oy + y, dentro && (borde || centro));
+      }
+    }
+  };
+  buscador(0, 0);
+  buscador(n - 7, 0);
+  buscador(0, n - 7);
+
+  for (let i = 8; i < n - 8; i++) {           // timing
+    poner(i, 6, i % 2 === 0);
+    poner(6, i, i % 2 === 0);
+  }
+
+  const centros = QR_ALIN[v];
+  for (const cy of centros) {
+    for (const cx of centros) {
+      // the three corners already hold a finder pattern
+      if ((cx === 6 && cy === 6) || (cx === 6 && cy === n - 7) || (cx === n - 7 && cy === 6)) continue;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const borde = Math.abs(dx) === 2 || Math.abs(dy) === 2;
+          poner(cx + dx, cy + dy, borde || (dx === 0 && dy === 0));
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i <= 8; i++) {              // format information areas
+    if (!res[8][i]) { m[8][i] = 0; res[8][i] = true; }
+    if (!res[i][8]) { m[i][8] = 0; res[i][8] = true; }
+  }
+  for (let i = 0; i < 8; i++) {
+    if (!res[8][n - 1 - i]) { m[8][n - 1 - i] = 0; res[8][n - 1 - i] = true; }
+    if (!res[n - 1 - i][8]) { m[n - 1 - i][8] = 0; res[n - 1 - i][8] = true; }
+  }
+  poner(8, n - 8, true);                      // dark module
+
+  if (v >= 7) {
+    const info = qrVersionInfo(v);
+    for (let i = 0; i < 18; i++) {
+      const bit = (info >>> i) & 1;
+      const a = Math.floor(i / 3);
+      const b = i % 3;
+      poner(n - 11 + b, a, bit);
+      poner(a, n - 11 + b, bit);
+    }
+  }
+}
+
+/** 18 bits: version (6) plus a BCH(18,6) check. */
+function qrVersionInfo(v) {
+  let resto = v;
+  for (let i = 0; i < 12; i++) resto = (resto << 1) ^ ((resto >>> 11) * 0x1f25);
+  return (v << 12) | resto;
+}
+
+/** 15 bits: EC level and mask, plus a BCH(15,5) check, XORed with the spec's
+ *  fixed pattern. */
+function qrFormatoInfo(mask) {
+  const datos = (QR_L << 3) | mask;
+  let resto = datos;
+  for (let i = 0; i < 10; i++) resto = (resto << 1) ^ ((resto >>> 9) * 0x537);
+  return ((datos << 10) | resto) ^ 0x5412;
+}
+
+function qrFormato(n, m, mask) {
+  const info = qrFormatoInfo(mask);
+  for (let i = 0; i < 15; i++) {
+    const bit = (info >>> i) & 1;
+    // first copy: around the top-left finder
+    if (i < 6) m[i][8] = bit;
+    else if (i < 8) m[i + 1][8] = bit;
+    else if (i === 8) m[7][8] = bit;
+    else m[8][14 - i] = bit;
+    // second copy: split between the other two finders
+    if (i < 8) m[8][n - 1 - i] = bit;
+    else m[n - 7 + (i - 8)][8] = bit;
+  }
+  m[n - 8][8] = 1;                            // the dark module survives both
+}
+
+/** The data bits snake up and down in two-module columns, skipping the
+ *  function patterns and the vertical timing column. */
+function qrDatos(n, m, res, codigos) {
+  let bit = 0;
+  let subiendo = true;
+  for (let col = n - 1; col > 0; col -= 2) {
+    if (col === 6) col = 5;
+    for (let paso = 0; paso < n; paso++) {
+      const y = subiendo ? n - 1 - paso : paso;
+      for (let i = 0; i < 2; i++) {
+        const x = col - i;
+        if (res[y][x]) continue;
+        const valor = bit < codigos.length * 8
+          ? (codigos[bit >> 3] >>> (7 - (bit & 7))) & 1
+          : 0;
+        m[y][x] = valor;
+        bit++;
+      }
+    }
+    subiendo = !subiendo;
+  }
+}
+
+const QR_MASCARA = [
+  (x, y) => (x + y) % 2 === 0,
+  (x, y) => y % 2 === 0,
+  (x, y) => x % 3 === 0,
+  (x, y) => (x + y) % 3 === 0,
+  (x, y) => (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0,
+  (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0,
+  (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0,
+  (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0,
+];
+
+/** XOR the mask over every module that is not a function pattern (the format
+ *  information is written separately, so it is left alone). */
+function qrMascara(n, m, res, mask) {
+  const f = QR_MASCARA[mask];
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (res[y][x]) continue;
+      if (f(x, y)) m[y][x] ^= 1;
+    }
+  }
+}
+
+/** The four penalty rules of the spec: long runs, 2x2 blocks, finder-like
+ *  patterns and the dark/light balance. */
+function qrPena(n, m) {
+  let pena = 0;
+  const linea = (get) => {
+    let total = 0;
+    let corrida = 1;
+    for (let i = 1; i < n; i++) {
+      if (get(i) === get(i - 1)) {
+        corrida++;
+      } else {
+        if (corrida >= 5) total += 3 + (corrida - 5);
+        corrida = 1;
+      }
+    }
+    if (corrida >= 5) total += 3 + (corrida - 5);
+    // the finder-like sequence, with the four light modules on either side
+    let bits = '';
+    for (let i = 0; i < n; i++) bits += get(i) ? '1' : '0';
+    for (const patron of ['10111010000', '00001011101']) {
+      let desde = 0;
+      for (;;) {
+        const i = bits.indexOf(patron, desde);
+        if (i < 0) break;
+        total += 40;
+        desde = i + 1;
+      }
+    }
+    return total;
+  };
+  for (let y = 0; y < n; y++) pena += linea((x) => m[y][x]);
+  for (let x = 0; x < n; x++) pena += linea((y) => m[y][x]);
+  for (let y = 0; y < n - 1; y++) {
+    for (let x = 0; x < n - 1; x++) {
+      const v = m[y][x];
+      if (v === m[y][x + 1] && v === m[y + 1][x] && v === m[y + 1][x + 1]) pena += 3;
+    }
+  }
+  let oscuros = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) oscuros += m[y][x];
+  const porcentaje = (oscuros * 100) / (n * n);
+  pena += Math.floor(Math.abs(porcentaje - 50) / 5) * 10;
+  return pena;
+}
+
+/** The matrix of a QR for `texto`: an array of rows of 0/1, n * n. */
+function qrMatriz(texto) {
+  const bytes = new TextEncoder().encode(String(texto));
+  const v = qrVersion(bytes.length);
+  const n = 17 + 4 * v;
+  const codigos = qrInterleave(v, qrBits(v, bytes));
+  const m = [];
+  const res = [];
+  for (let y = 0; y < n; y++) {
+    m.push(new Array(n).fill(0));
+    res.push(new Array(n).fill(false));
+  }
+  qrFunciones(v, n, m, res);
+  qrDatos(n, m, res, codigos);
+  let mejor = 0;
+  let mejorPena = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    qrMascara(n, m, res, mask);
+    qrFormato(n, m, mask);
+    const pena = qrPena(n, m);
+    if (pena < mejorPena) { mejorPena = pena; mejor = mask; }
+    qrMascara(n, m, res, mask);              // take the mask off again
+  }
+  qrMascara(n, m, res, mejor);
+  qrFormato(n, m, mejor);
+  return m;
+}
+
+// ================= account-free recovery [P1#38] =================
+// No accounts: the code stays the identity. What is added is a carrier, so a
+// lost browser stops being a lost character. This session mints a single-use,
+// ten-minute token from the worker; the QR (and the link it encodes) carries
+// it to another device, which redeems it once and adopts the save. The other
+// door is a channel the player controls: their own mail app, or a URL they own
+// (the worker posts the code plus the one-tap link there, and nothing else).
+const HANDOFF_SEG = 600;        // a token lives ten minutes (mirrors the worker)
+let handoffToken2 = null;       // the token on screen, if the QR was asked for
+let handoffReloj = 0;
+
+function tokenEnHash(){
+  const m = /^#r=([0-9a-z]{32})$/i.exec(location.hash || '');
+  return m ? m[1].toUpperCase() : null;
+}
+
+// the token goes before the address bar keeps it: a reload would re-redeem
+function limpiarTokenDeLaUrl(){
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+}
+
+async function canjearTraspaso(token){
+  const r = await fetch(RPGBASE + '/handoff/' + token,
+    { method:'POST', headers:{ 'x-dev': devId() }, cache:'no-store' });
+  if(!r.ok) return null;         // 404: used, expired or invented, all the same
+  const j = await r.json().catch(()=>null);
+  return (j && typeof j.code === 'string') ? j.code : null;
+}
+
+// A transfer link lands with #r=<token>: redeem it ONCE, then let the normal
+// boot read the save as if the code had always been in this browser.
+async function canjearSiHayTraspaso(){
+  const token = tokenEnHash();
+  if(!token) return;
+  limpiarTokenDeLaUrl();
+  try{
+    const code = await canjearTraspaso(token);
+    if(code) escribirSync({ code, rev: 0, last: 0 });
+    else avisoPortal('ese enlace de traspaso ya se usó o caducó.');
+  }catch(e){
+    avisoPortal('no se pudo conectar. Revisa la conexión e inténtalo otra vez.');
+  }
+}
+
+function avisoPortal(texto){
+  const err = document.getElementById('gtErr');
+  if(err && !err.textContent) err.textContent = texto;
+}
+
+async function pedirTraspaso(){
+  const s = leerSync();
+  if(!s || !s.code) throw new Error('sin código');
+  const r = await fetch(RPGBASE + '/p/' + s.code + '/handoff',
+    { method:'POST', headers:{ 'x-dev': devId() }, cache:'no-store' });
+  if(!r.ok) throw new Error('http ' + r.status);
+  return r.json();
+}
+
+function enlaceDeTraspaso(token){
+  return location.origin + location.pathname + (token ? '#r=' + token : '');
+}
+
+// the matrix is drawn one module per pixel and scaled up by CSS, so it stays
+// crisp at any size and the quiet zone comes from #ccQrBox
+function pintarQr(destino, texto){
+  const m = qrMatriz(texto);
+  const n = m.length;
+  destino.width = n; destino.height = n;
+  const ctx = destino.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n, n);
+  ctx.fillStyle = '#12100c';
+  for(let y = 0; y < n; y++){
+    for(let x = 0; x < n; x++){ if(m[y][x]) ctx.fillRect(x, y, 1, 1); }
+  }
+}
+
+function cuentaAtras(seg){
+  const reloj = document.getElementById('ccTtl');
+  const fin = Date.now() + seg * 1000;
+  clearInterval(handoffReloj);
+  const pintar = ()=>{
+    const s = Math.max(0, Math.round((fin - Date.now()) / 1000));
+    reloj.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    if(s <= 0){ clearInterval(handoffReloj); handoffToken2 = null; }
+  };
+  pintar();
+  handoffReloj = setInterval(pintar, 1000);
+}
+
+function notaRecuperar(texto){
+  const n = document.getElementById('ccRecNota');
+  if(n) n.textContent = texto || '';
+}
+
+async function mostrarTraspaso(){
+  notaRecuperar('');
+  try{
+    const j = await pedirTraspaso();
+    handoffToken2 = j.token;
+    const enlace = enlaceDeTraspaso(j.token);
+    pintarQr(document.getElementById('ccQr'), enlace);
+    document.getElementById('ccLink').textContent = enlace;
+    document.getElementById('ccRecBox').classList.add('on');
+    cuentaAtras(j.ttl || HANDOFF_SEG);
+  }catch(e){
+    notaRecuperar('no se pudo preparar el traspaso. Revisa la conexión e inténtalo otra vez.');
+  }
+}
+
+// "mail it to me": the player's own mail app sends it, so the code never
+// passes through anything that is not theirs
+function mandarPorCorreo(){
+  const s = leerSync();
+  if(!s || !s.code) return;
+  const enlace = enlaceDeTraspaso(handoffToken2);
+  const cuerpo = 'Tu código del Reino de las Cartas: ' + conGuion(s.code) + '\n'
+    + (handoffToken2 ? 'Enlace directo (caduca en 10 minutos): ' + enlace + '\n' : '')
+    + 'Entra en ' + location.origin + location.pathname + ' y pega el código.';
+  location.href = 'mailto:?subject=' + encodeURIComponent('Mi código del Reino de las Cartas')
+    + '&body=' + encodeURIComponent(cuerpo);
+}
+
+async function mandarACanal(){
+  const s = leerSync();
+  if(!s || !s.code) return;
+  const url = (document.getElementById('ccUrl').value || '').trim();
+  if(!url){ notaRecuperar('escribe la dirección de tu canal: https://…'); return; }
+  notaRecuperar('enviando…');
+  try{
+    const r = await fetch(RPGBASE + '/p/' + s.code + '/send', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', 'x-dev': devId() },
+      body: JSON.stringify({ url })
+    });
+    const j = await r.json().catch(()=>({}));
+    if(r.status === 429){ notaRecuperar('demasiados envíos seguidos: espera un minuto.'); return; }
+    if(!r.ok){ notaRecuperar('esa dirección no sirve. Tiene que ser una URL https pública.'); return; }
+    notaRecuperar(j.delivered
+      ? 'enviado a tu canal. Ya puedes cerrar esta ventana.'
+      : 'tu canal no respondió. Prueba con otra dirección.');
+  }catch(e){
+    notaRecuperar('no se pudo conectar. Revisa la conexión e inténtalo otra vez.');
+  }
+}
+
+(function cablearRecuperacion(){
+  const go = document.getElementById('ccRecGo');
+  const mail = document.getElementById('ccMail');
+  const send = document.getElementById('ccSend');
+  const url = document.getElementById('ccUrl');
+  const close = document.getElementById('ccClose');
+  if(go) go.onclick = ()=> mostrarTraspaso();
+  if(mail) mail.onclick = ()=> mandarPorCorreo();
+  if(send) send.onclick = ()=> mandarACanal();
+  if(url) url.addEventListener('keydown', e=>{ if(e.key === 'Enter') mandarACanal(); });
+  if(close) close.addEventListener('click', ()=>{
+    clearInterval(handoffReloj);
+    handoffToken2 = null;
+    const box = document.getElementById('ccRecBox');
+    if(box) box.classList.remove('on');
+    notaRecuperar('');
+  });
+  // exposed for the harness: minting, redeeming and the link shape are what
+  // tools/test_recovery.mjs drives
+  window.__recuperar = {
+    tokenEnHash,
+    enlaceDeTraspaso,
+    canjearSiHayTraspaso,
+    mostrarTraspaso,
+    mandarACanal,
+    qr: (texto)=> qrMatriz(texto),
+  };
+})();
+
+// a transfer link is redeemed before the boot reads the save: the portal, the
+// outbox and the watchdog all wait for that one redeem
+canjearSiHayTraspaso().catch(()=>{}).then(()=> iniciarSesion());
 // test hook: the arm reads the save state and the outbox (no live handles)
 window.__save = {
   estado: ()=>({ sucio, guardando, ultimoEnvio, actividad, online: navigator.onLine }),

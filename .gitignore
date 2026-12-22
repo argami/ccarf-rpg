@@ -23,6 +23,8 @@ assets/mixamo/
 __pycache__/
 *.pyc
 .DS_Store
+# tools/extract_module.py writes the game module here so `node --check` can read it
+demo/.module.mjs
 
 # wrangler dev/test state (sync/)
 .wrangler/
