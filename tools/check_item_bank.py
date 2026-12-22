@@ -39,10 +39,14 @@ def extract_pool(html):
 
 
 def find_deck():
-    """Where the flashcards master probably is: $CCARF_DECK, then a sibling checkout."""
+    """Where the flashcards master probably is: $CCARF_DECK, then a sibling checkout.
+
+    An explicitly passed or exported path is returned as-is, even when it is wrong: a master that was
+    named and is missing is a failure to report, not a reason to skip the comparison.
+    """
     env = os.environ.get(DECK_ENV)
     if env:
-        return env if os.path.exists(os.path.join(env, "cards/cards.json")) else None
+        return env
     for base in (ROOT, os.path.dirname(ROOT), os.path.dirname(os.path.dirname(ROOT))):
         for name in DECK_NAMES:
             candidate = os.path.join(base, name)

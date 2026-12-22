@@ -109,7 +109,7 @@ def bank_from_deck(deck_dir):
         },
         "items": served,
     }
-    validate_bank(bank)
+    validate_bank(bank, cards_path)
     return bank
 
 
