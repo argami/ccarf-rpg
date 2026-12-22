@@ -36,6 +36,7 @@ ALLOW = {
     'inglés': 'language switch label: the name of the language itself',
     'en': 'language switch label: the name of the language itself',
     'es': 'language switch label: the name of the language itself',
+    'https://mi-canal': 'example URL in a placeholder: an address is not copy',
 }
 
 # same word in Spanish and English: surviving the translation is not a leftover
@@ -48,7 +49,7 @@ SHARED = {
     # brand and technology names identical in both views
     'Safari', 'JavaScript', 'javascript',
     # acronyms and words identical in Spanish and English (startup-gate copy)
-    'RPG', 'arena', 'virtual',
+    'RPG', 'arena', 'virtual', 'QR',
     # identity-valued keys (dict translates them to themselves)
     'RIVAL', 'EXP',
     # state names of the duel/selection logic, never rendered as copy

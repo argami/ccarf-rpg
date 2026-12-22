@@ -27,18 +27,46 @@ const { default: worker, Reino } = await load(0);
 /* ----------------------------------------------------- in-memory D1 ------ */
 /* Enough of D1 to run the real statements of ESQL.p: `first`, `all` and a
  * `run` that honours the optimistic `UPDATE ... AND rev = ?` so the 409
- * protocol is the worker's, not the stub's. */
+ * protocol is the worker's, not the stub's. Two tables: the saves (`partidas`)
+ * and the recovery tokens (`handoffs`). */
 function d1() {
   const rows = new Map();
+  const handoffs = new Map();
   return {
     rows,
+    handoffs,
     prepare(sql) {
       const st = { sql, args: [] };
       st.bind = (...a) => { st.args = a; return st; };
-      st.first = async () => rows.get(st.args[0]) || null;
+      st.first = async () => {
+        if (sql.startsWith('SELECT code, exp, used FROM handoffs')) {
+          return handoffs.get(st.args[0]) || null;
+        }
+        if (sql.startsWith('SELECT ts FROM handoffs')) {
+          const mine = [...handoffs.values()].filter((h) => h.code === st.args[0]);
+          return mine.sort((a, b) => b.ts - a.ts)[0] || null;
+        }
+        return rows.get(st.args[0]) || null;
+      };
       st.all = async () => ({ results: [...rows.entries()].map(([code, r]) => ({ code, ...r })) });
       st.run = async () => {
         const a = st.args;
+        if (sql.startsWith('INSERT INTO handoffs')) {
+          if (handoffs.has(a[0])) throw new Error('UNIQUE constraint failed: handoffs.token');
+          handoffs.set(a[0], { code: a[1], ts: a[2], exp: a[3], used: null });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith('UPDATE handoffs')) {          // used is the lock
+          const h = handoffs.get(a[1]);
+          if (!h || h.used != null || h.exp <= a[0]) return { meta: { changes: 0 } };
+          h.used = a[0];
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith('DELETE FROM handoffs')) {
+          let n = 0;
+          for (const [t, h] of handoffs) if (h.exp < a[0]) { handoffs.delete(t); n++; }
+          return { meta: { changes: n } };
+        }
         if (sql.includes('VALUES(?1, 1, ?2, ?3)')) {
           if (rows.has(a[0])) throw new Error('UNIQUE constraint failed: partidas.code');
           rows.set(a[0], { rev: 1, ts: a[1], payload: a[2] });
@@ -390,6 +418,135 @@ const ok = (label) => pass.push(label);
   } finally {
     globalThis.fetch = realFetch;
   }
+}
+
+/* 15. account-free recovery: a single-use handoff token ------------------ */
+/* The code is the identity, so the only thing a lost-device flow can add is a
+ * *carrier*: a random, short-lived, single-use token the owner mints from the
+ * session that still holds the code. Minting needs the code (possession),
+ * redeeming needs the token (never the code), and no endpoint answers "give me
+ * the code of X". */
+{
+  const g = await GET('/p/' + CODE + '/handoff');
+  assert.equal(g.status, 405, 'minting is POST only (no code in a URL a log can keep)');
+
+  const badCode = await POST('/p/NOTACODEAA/handoff', {});
+  assert.equal(badCode.status, 400, 'a malformed code is a 400, as everywhere else');
+
+  const minted = await POST('/p/' + CODE + '/handoff', {});
+  assert.equal(minted.status, 201);
+  assert.equal(minted.headers.get('cache-control'), 'no-store');
+  const { token, exp, ttl } = await jsonOf(minted);
+  assert.match(token, /^[0-9A-HJKMNP-TV-Z]{32}$/, '32 Crockford chars = 160 bits');
+  assert.ok(exp > Date.now(), 'the token carries its expiry');
+  assert.equal(ttl, 600, 'ten minutes to get to the other device');
+
+  const redeemed = await POST('/handoff/' + token, {});
+  assert.equal(redeemed.status, 200);
+  assert.deepEqual(await jsonOf(redeemed), { code: CODE }, 'the token hands back the code');
+  assert.equal(redeemed.headers.get('cache-control'), 'no-store');
+
+  const again = await POST('/handoff/' + token, {});
+  assert.equal(again.status, 404, 'single use: a photographed QR is worth nothing after it');
+  assert.deepEqual(await jsonOf(again), { error: 'not found' });
+
+  const linkPreview = await GET('/handoff/' + token);
+  assert.equal(linkPreview.status, 405, 'a mail scanner GETting the link never burns it');
+
+  const junk = await POST('/handoff/nope', {});
+  const guessed = await POST('/handoff/' + 'A'.repeat(32), {});
+  assert.equal(junk.status, 404);
+  assert.equal(guessed.status, 404, 'an unknown token and a used one answer the same');
+
+  // an expired token is a 404 too, and it is pruned by the next mint
+  const expired = 'B'.repeat(32);
+  env.RPG_DB.handoffs.set(expired, { code: CODE, ts: Date.now() - 7200000, exp: Date.now() - 3600000, used: null });
+  const late = await POST('/handoff/' + expired, {});
+  assert.equal(late.status, 404, 'expired is not a valid token');
+  await POST('/p/' + CODE2 + '/handoff', {});
+  assert.equal(env.RPG_DB.handoffs.has(expired), false, 'minting sweeps the expired rows');
+
+  const cleartext = points.some((p) => JSON.stringify(p).includes(token));
+  assert.equal(cleartext, false, 'the token is never written to analytics in the clear');
+  assert.ok(points.some((p) => p.blobs[1] === 'rpg-handoff'), 'mints are counted as rpg-handoff');
+  assert.ok(points.some((p) => p.blobs[1] === 'rpg-handoff-use'), 'redemptions as rpg-handoff-use');
+  ok('handoff token: mint needs the code, redeem once, 404 uniform, expired pruned, never logged');
+}
+
+/* 16. the self-send channel is validated, owner-only and never a relay -- */
+/* `/p/<code>/send {url}` delivers the code (and a one-tap link) to a channel
+ * the player controls. The caller must know the code, so it cannot be used to
+ * fetch someone else's; the target is validated (https, public host, no
+ * credentials) because this is a fetch from inside Cloudflare, and the
+ * target's answer is never relayed back. */
+{
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const CODE3 = 'QQ12CD34EF';
+  globalThis.fetch = async (u, init) => { calls.push({ url: String(u), init }); return new Response('landed', { status: 200 }); };
+  try {
+    const bad = [
+      ['http://insecure.example/hook', 'https only'],
+      ['https://127.0.0.1/hook', 'no ip literals'],
+      ['https://[::1]/hook', 'no ip literals'],
+      ['https://localhost/hook', 'no local hosts'],
+      ['https://printer.local/hook', 'no local hosts'],
+      ['https://user:pw@example.com/hook', 'no credentials in url'],
+      ['https://' + 'a'.repeat(400) + '.com/hook', 'url too long'],
+      ['not a url', 'bad url'],
+      ['', 'missing url'],
+    ];
+    for (const [url, why] of bad) {
+      const r = await POST('/p/' + CODE3 + '/send', { url });
+      assert.equal(r.status, 400, `${url || '(empty)'} must be rejected`);
+      assert.deepEqual(await jsonOf(r), { error: why }, `reason for ${url || '(empty)'}`);
+    }
+    assert.equal(calls.length, 0, 'a rejected target is never dialled');
+
+    const sent = await POST('/p/' + CODE3 + '/send', { url: 'https://canal.example/hook' });
+    assert.equal(sent.status, 200);
+    const relayed = await sent.text();
+    const out = JSON.parse(relayed);
+    assert.equal(out.ok, true);
+    assert.equal(out.delivered, true);
+    assert.equal(calls.length, 1);
+    const body = JSON.parse(calls[0].init.body);
+    assert.equal(body.code, 'QQ12C-D34EF', 'the code travels grouped 5+5, as the player reads it');
+    assert.match(body.link, /#r=[0-9A-HJKMNP-TV-Z]{32}$/, 'with a one-tap link for a phone');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.ok(calls[0].init.signal, 'the subrequest carries a timeout');
+
+    assert.doesNotMatch(relayed, /landed/, 'whatever the target answers is not relayed');
+
+    globalThis.fetch = async () => { throw new Error('target down'); };
+    const down = await POST('/p/' + 'WW12CD34EF' + '/send', { url: 'https://canal.example/hook' });
+    assert.equal(down.status, 200, 'a dead channel is not an error for the caller');
+    assert.equal((await jsonOf(down)).delivered, false);
+
+    const spam = await POST('/p/' + CODE3 + '/send', { url: 'https://canal.example/hook' });
+    assert.equal(spam.status, 429, 'one send per code per minute: no relay for a spam run');
+    assert.equal(spam.headers.get('retry-after'), '60');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  ok('self-send: https/public/credential-free target only, owner-only, no relay, 1/min per code');
+}
+
+/* 17. recovery rides its own rate budget -------------------------------- */
+{
+  const e = makeEnv({ RATE_RECOVER: '2' });
+  const at = (path) => worker.fetch(req(path, {
+    method: 'POST',
+    headers: { 'cf-connecting-ip': '10.6.6.6', 'content-type': 'application/json' },
+    body: '{}',
+  }), e, {});
+  const s = [(await at('/p/' + CODE + '/handoff')).status, (await at('/p/' + CODE + '/handoff')).status,
+    (await at('/p/' + CODE + '/handoff')).status];
+  assert.ok(s[0] < 400 && s[1] < 400, 'two mints fit the budget');
+  assert.equal(s[2], 429, 'the third trips the recovery budget');
+  const saves = await worker.fetch(req('/p/' + CODE, { headers: { 'cf-connecting-ip': '10.6.6.6' } }), e, {});
+  assert.equal(saves.status, 200, 'the recovery budget is not the save budget');
+  ok('recovery routes have their own per-IP budget (RATE_RECOVER)');
 }
 
 console.log('PASS ' + pass.length + ' groups');
