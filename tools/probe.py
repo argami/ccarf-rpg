@@ -212,6 +212,10 @@ def main(argv):
     ap.add_argument("--tapsel", action="append", default=[], metavar="SEL",
                     help="taps the centre of a DOM element with a real touch (an action "
                          "button, an answer, the pad); prints the size of what it hit")
+    ap.add_argument("--tdrag", nargs=4, action="append", default=[],
+                    metavar=("X1", "Y1", "X2", "Y2"),
+                    help="drags a real finger from X1,Y1 to X2,Y2 across the viewport: the "
+                         "touch way of turning the camera")
 
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
@@ -231,6 +235,8 @@ def main(argv):
             cola.append((a, argv[i + 1:i + 4])); i += 4
         elif a == "--tapsel":
             cola.append((a, [argv[i + 1]])); i += 2
+        elif a == "--tdrag":
+            cola.append((a, argv[i + 1:i + 5])); i += 5
         elif a == "--ev":
             cola.append((a, [])); i += 1
         elif a == "--offline":
@@ -454,6 +460,21 @@ def main(argv):
                     pg.wait_for_timeout(450)
                     print("[tap] %s (%dx%d px) at %d,%d" % (
                         sel, caja["w"], caja["h"], caja["x"], caja["y"]), flush=True)
+                elif nombre == "--tdrag":
+                    # one finger across the scene: the camera must turn, which is the
+                    # half of "can I play on a phone" a screenshot cannot prove
+                    if toque is None:
+                        raise SystemExit("--tdrag needs --mobile (or a touch page)")
+                    x1, y1, x2, y2 = (float(v) for v in vals)
+                    antes = pg.evaluate("[+__dbg.camYaw.toFixed(3), +__dbg.cam.position.y.toFixed(2)]")
+                    toque("touchStart", x1, y1)
+                    for k in range(1, 9):
+                        toque("touchMove", x1 + (x2 - x1) * k / 8.0, y1 + (y2 - y1) * k / 8.0)
+                        pg.wait_for_timeout(16)
+                    toque("touchEnd")
+                    pg.wait_for_timeout(250)
+                    despues = pg.evaluate("[+__dbg.camYaw.toFixed(3), +__dbg.cam.position.y.toFixed(2)]")
+                    print("[tdrag] yaw/pitch %s -> %s" % (antes, despues), flush=True)
                 elif nombre == "--shot":
                     ruta = os.path.join(args.out, vals[0] + ".png")
                     pg.screenshot(path=ruta)

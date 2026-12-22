@@ -59,6 +59,10 @@ python tools/probe.py --mobile --player MOB1 --ev --out shots \
 - `--tapsel SEL`: real touch tap on the centre of an element, printing its size
   (that is the tap-target evidence). A selector starting with `js:` is evaluated
   in the page first, so the correct answer can be tapped without hardcoding it.
+- `--tdrag X1 Y1 X2 Y2`: a finger across the scene, printing `camYaw` before and
+  after — the camera turns with touch because it already listened to Pointer
+  Events (measured 0.35 → −0.146 rad), and `scrollY` stays 0 thanks to
+  `touch-action` and the viewport meta.
 - `--ev` keeps `POST /ev` local (204), so measuring never writes an Analytics
   Engine row.
 
