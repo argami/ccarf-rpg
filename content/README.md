@@ -57,3 +57,66 @@ mise exec python@3.14.6 -- python tools/test_item_bank.py
 `check_item_bank.py` looks for the master in `--deck`, then in `$CCARF_DECK`, and skips that half of
 the check when neither is given (the publishing job has no second checkout); `--require-deck` turns
 the skip into a failure, which is what a content change should be verified with.
+
+## Adding content at scale (`tools/ingest.py`)
+
+The master is one source, not the only one. To take the bank from 301 to thousands of questions, a
+source file of new items goes through the pipeline instead of being pasted anywhere:
+
+```
+content/sources/<name>.json  ->  tools/ingest.py  ->  content/item-bank.json  ->  const POOL
+                                 validate, dedupe     master + declared items     on every build
+```
+
+The bank stays *the master projection first, then the ingested items in source order*, and
+`_meta.ingested` records each source (path, sha256, items read, items kept, duplicates dropped). So
+the drift gate keeps working in both directions: the master prefix must still equal the flashcards
+projection, and the page must still equal the bank. The format, the validation rules, the dedupe
+semantics and the commands are in `content/sources/README.md`.
+
+Three rules the pipeline does not bend:
+
+- **Invalid content fails with the file, item, id and field named**, and nothing is written.
+- **Duplicates are dropped and listed**; the same question and options with a *different answer* is a
+  conflict and fails the run. There is no "keep the first, whatever it says".
+- **Nothing is truncated to fit.** Past `item_bank.MAX_POOL_BYTES` the run refuses and leaves the
+  bank alone.
+
+### Measured impact (2,000 extra questions)
+
+Built for real, not estimated: the flashcards master's 301 items plus 2,000 synthetic items at the
+weight of the real ones (`tools/test_ingest.py --emit-scale 2000 /tmp/scale.json`) — the same
+scenario/option/explanation lengths, so the pool grows like it would with real content.
+
+| | 301 items | 2,301 items |
+|---|---|---|
+| pool in the page | 334,264 B (326 KB) | 2,096,554 B (2,047 KB) — 911 B per item |
+| `demo/ccarf-arena-demo.html` | 596,282 B (582 KB) | 2,358,572 B (2,303 KB) — **+296 %** |
+| the same page, gzip -9 | 197,091 B | 246,891 B — **+25 %** |
+| ingest time | — | < 1 s for 2,000 items |
+
+The page grows by the pool and by nothing else. The gzip figure is optimistic here because the
+synthetic items share long prefixes; real questions from a model or a human compress less, so plan
+on the raw figure for transfer size and the gzip one as the floor.
+
+`item_bank.MAX_POOL_BYTES = 3,000,000` (~3,000 questions at today's text weight) is the ceiling the
+pipeline enforces; the build itself has no limit, so the ceiling is what keeps "add content" from
+turning the game into a download. At 2,301 questions the page is already 2.3 MB raw, which is the
+honest argument for revisiting the display budget (`item_bank.BUDGET`, 300/170/170 characters) or
+splitting the bank per domain *before* going further, not after.
+
+Reproduce it:
+
+```bash
+S=/tmp/ccarf-scale
+mise exec python@3.14.6 -- python tools/test_ingest.py --emit-scale 2000 $S/scale-2000.json
+mise exec python@3.14.6 -- python tools/ingest.py --source $S/scale-2000.json --out $S/bank-2000.json
+mise exec python@3.14.6 -- python tools/build_arena.py --bank $S/bank-2000.json --out $S/page-2000.html
+```
+
+`build_arena.py --bank/--out` and `$CCARF_BANK` exist for exactly this: measure a bigger bank without
+touching the committed page or the committed bank.
+
+The game was then driven against that page (`tools/probe.py --source demo` with the 2,301-question
+page in place): a creature opened a duel, the question shown was an ingested one, the answer was
+accepted and the creature died with the reward paid — the pool is not just bigger, it is served.

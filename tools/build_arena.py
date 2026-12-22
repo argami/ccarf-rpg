@@ -104,13 +104,24 @@ def js_model_block():
             "const MON_NAME = {%s};\n" % names)
 
 
-def main():
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Rebuilds the arena page.")
+    parser.add_argument("--out", default=HTML,
+                        help="page to write (default: demo/ccarf-arena-demo.html)")
+    parser.add_argument("--bank", default=None,
+                        help="item bank to read (default: $CCARF_BANK or content/item-bank.json)")
+    args = parser.parse_args(argv)
+
     src = open(HTML + ".bak", encoding="utf-8").read()
     out = src
 
     # 0) POOL -> generated from the single content source (content/item-bank.json)
+    import item_bank
     import item_bank_patch
-    out = item_bank_patch.apply(out)
+    bank = item_bank.load_bank(args.bank) if args.bank else None
+    out = item_bank_patch.apply(out, bank=bank)
 
     # 1) MOB_DEF -> generated from the zones
     old_def = re.search(r"const MOB_DEF = \[.*?\];\n", out, re.S).group(0)
@@ -628,8 +639,8 @@ async function cargarMonstruos(){
     open(os.path.join(ROOT, "demo/_build_check.txt"), "w").write("ok")
     if not os.path.exists(HTML + ".bak"):
         shutil.copy(HTML, HTML + ".bak")
-    open(HTML, "w", encoding="utf-8").write(out)
-    print("escrito", HTML, len(out)//1024, "KB")
+    open(args.out, "w", encoding="utf-8").write(out)
+    print("escrito", args.out, len(out)//1024, "KB")
 
 
 if __name__ == "__main__":

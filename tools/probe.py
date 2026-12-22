@@ -190,7 +190,10 @@ def main(argv):
     srv, url = serve(args.source)
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch(headless=not args.headed,
+            # the cached headless shell may be a different revision than this playwright expects;
+            # PROBE_CHROME points at the binary in ~/Library/Caches/ms-playwright
+            chrome = os.environ.get("PROBE_CHROME") or None
+            b = p.chromium.launch(headless=not args.headed, executable_path=chrome,
                                   args=["--use-gl=angle", "--use-angle=metal"])
             pg = b.new_page(viewport={"width": 1280, "height": 860})
             if args.code:

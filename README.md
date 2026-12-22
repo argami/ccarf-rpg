@@ -23,8 +23,10 @@ tools/            the patches that assemble the game, one per topic
   landing_template.html   the landing page
   item_bank.py      the item bank contract: master card -> bank item -> const POOL
   sync_item_bank.py rewrites content/item-bank.json from the flashcards master
+  ingest.py         validates, dedupes and ingests a question source into the bank
   check_item_bank.py  drift gate: bank <-> master, bank <-> the built page
 content/          the item bank: one source, generated copies (see content/README.md)
+content/sources/  imported question sources (format and rules in its README)
 demo/             the built game, the glb models and the landing assets
 creatures/        creature material: previews, contact sheet and catalogue (dev only)
 assets/           original model packs, only the ones the build uses (dev only)
