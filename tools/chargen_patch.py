@@ -258,7 +258,9 @@ function entrarAlReino(nombre){
   me.root.rotation.y = Math.PI;
   jugando = true;
   document.getElementById('chargen').classList.add('off');
-  zonaEtiqueta = 'D' + z.id + ' · ' + z.nombre.toUpperCase();
+  const zlDom = (typeof ZONES !== 'undefined' && ZONES.find(x=>x.id === z.id));
+  zonaEtiqueta = 'D' + z.id + ' · ' + ((zlDom && zlDom.dom) || z.nombre.toUpperCase())
+               + ' · ' + z.bioma.toUpperCase();
   syncHUD();
   toast2('despiertas en la ' + p.nombre + ', ' + me.nombre);
 }

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-17 09:42 UTC -->
+<!-- build 2026-12-22 16:39 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -234,9 +234,9 @@
   /* ---------- HUD: level, name, claudes ---------- */
   #hud .top{display:flex;align-items:center;gap:9px;margin-bottom:2px}
   #hud .lvl{width:23px;height:23px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;
-            font-size:11px;line-height:1;color:#d9b64a;border:1px solid rgba(176,138,44,.95);
-            background:radial-gradient(circle at 35% 28%,rgba(224,182,74,.32),rgba(224,182,74,.06));
-            box-shadow:0 0 0 1px rgba(0,0,0,.35), inset 0 0 6px rgba(255,225,150,.18)}
+            font-size:11px;line-height:1;color:#f6e2ac;border:1px solid rgba(176,138,44,.95);
+            background:radial-gradient(circle at 35% 28%,rgba(224,182,74,.28),rgba(8,7,5,.70));
+            box-shadow:0 0 0 1px rgba(0,0,0,.45), inset 0 0 6px rgba(0,0,0,.45)}
   #hud .who{flex:1 1 auto;min-width:0;font-size:13px;letter-spacing:.12em;color:#f4ebd6;
             white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #hud .coins{display:flex;align-items:center;gap:5px;color:#c9a63c;font-size:12px;
@@ -249,10 +249,21 @@
           border:1px solid rgba(255,255,255,.16);color:#cbbfa6;border-radius:8px;
           padding:5px 8px;font:inherit;font-size:9.5px;letter-spacing:.16em;cursor:pointer}
   #zone{display:none!important}
-  #mmZona{position:fixed;right:18px;top:24px;width:186px;text-align:center;z-index:23;
-          pointer-events:none;font-size:9px;font-weight:600;letter-spacing:.15em;color:#3a2f1c;
-          text-shadow:0 1px 0 rgba(255,255,255,.35);opacity:.95}
-  @media(max-width:720px){#mmZona{width:132px;right:12px;top:20px;font-size:8px}}
+  /* the zone sign over the map: glyph + name on its own plate, so it reads on snow
+     and on savanna and does not depend on the colour of the terrain below */
+  #mmZona{position:fixed;right:18px;top:16px;width:186px;text-align:center;z-index:23;
+          pointer-events:none;font-size:9px;letter-spacing:.14em;opacity:.97}
+  #mmZona .badge{display:inline-flex;align-items:center;gap:5px;
+          padding:3px 9px;border-radius:999px;font-weight:600;color:#f4ecd6;
+          background:rgba(12,10,8,.84);border:1px solid rgba(255,255,255,.20);
+          text-shadow:0 1px 3px rgba(0,0,0,.95);white-space:nowrap;
+          box-shadow:0 2px 10px rgba(0,0,0,.5)}
+  /* the plate steps aside for the modals, like the language switch does */
+  body:has(#duel.on) #mmZona,
+  body:has(#repa.on) #mmZona,
+  body:has(#keys.on) #mmZona,
+  body:has(#confirm.on) #mmZona{opacity:0}
+  @media(max-width:720px){#mmZona{width:132px;right:12px;top:12px;font-size:8px}}
 
 /* ---------- fleeing the duel ---------- */
 #duel .dcard{ position:relative }
@@ -379,7 +390,10 @@
 }
 #log.off{ display:none }
 #log .ln{
-  display:block; opacity:.8; text-shadow:0 1px 3px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.7);
+  display:block; opacity:.8;
+  /* legibility without a plate: a tight dark halo plus a wide one, so the line reads
+     over savanna sand and over snow (the log carries no background until you hover it) */
+  text-shadow:0 1px 2px rgba(0,0,0,.98), 0 0 5px rgba(0,0,0,.92), 0 0 12px rgba(0,0,0,.66);
   transition:opacity .18s ease
 }
 #log:hover .ln{ opacity:1; text-shadow:none }
@@ -2329,7 +2343,9 @@ function entrarAlReino(nombre){
   visMobs(true);
   visBots(true);
   if (!mundoListo) { construirMundo(); mundoListo = true; }
-  zonaEtiqueta = 'D' + z.id + ' · ' + z.nombre.toUpperCase();
+  const zlDom = (typeof ZONES !== 'undefined' && ZONES.find(x=>x.id === z.id));
+  zonaEtiqueta = 'D' + z.id + ' · ' + ((zlDom && zlDom.dom) || z.nombre.toUpperCase())
+               + ' · ' + z.bioma.toUpperCase();
   syncHUD();
   ocultarCarga();
   if (alEntrar && alEntrar.silencioso) toast2('vuelves al reino, ' + me.nombre);
@@ -3023,6 +3039,22 @@ function mmMedir(){
   if(typeof mmLeyendaPos === 'function') mmLeyendaPos();
 }
 
+/* --- domain marks: a shape per domain, so the colour is not the only cue --- */
+const GLIFO_DOM = [
+  '4.2,0.6 8.4,7.6 0,7.6',                                            // triangle
+  '0.6,0.6 7.8,0.6 7.8,7.8 0.6,7.8',                                  // square
+  '4.2,0 8.4,4.2 4.2,8.4 0,4.2',                                      // diamond
+  '4.2,0 5.4,3 8.4,3.2 6.1,5.2 6.8,8.2 4.2,6.6 1.6,8.2 2.3,5.2 0,3.2 3,3', // star
+  '0,2.4 2.4,0 6,0 8.4,2.4 8.4,6 6,8.4 2.4,8.4 0,6'                   // octagon
+];
+function glifoDom(i, color, tam){
+  const t = tam || 10;
+  return '<svg width="' + t + '" height="' + t + '" viewBox="-0.4 -0.4 9.2 9.2" aria-hidden="true" ' +
+         'style="flex:0 0 auto;display:block"><polygon points="' + GLIFO_DOM[i % GLIFO_DOM.length] +
+         '" fill="' + (color || '#f4ecd6') + '" stroke="rgba(0,0,0,.55)" stroke-width="1"/></svg>';
+}
+try { window.__glifoDom = glifoDom; } catch(e) {}
+
 /* --- cheap noise (value + fBm): so borders are not circles --- */
 function mmHash(ix, iz){
   let h = (ix | 0) * 374761393 + (iz | 0) * 668265263;
@@ -3066,6 +3098,21 @@ const MM_ZONAS = (typeof ZONES !== 'undefined' ? ZONES : []).map(z=>({
   g1: mmHex((z.ground && z.ground[1]) || z.accent || '#95ae65'),
 }));
 const MM_TIERRA = MM_ZONAS.map(z=>[z.g0, z.g1]);
+
+/* --- one hatch per domain, baked into the map: the regions still read in greyscale --- */
+const MM_MARCA = .26;                                 // how hard the hatch bites (+-13 %)
+function mmMarca(i, x, z){
+  const a = x * .58 + z * .42, b = z * .58 - x * .42;  // rotated axes: no screen-aligned grid
+  // wavelengths of 10-14 m: at the small panel that is 7-10 px, at full view 5-7 px,
+  // so the hatch survives the downscale instead of turning into grey noise
+  switch(i % 5){
+    case 0:  return Math.max(0, Math.cos(a * .60) * Math.cos(b * .60));  // dots
+    case 1:  return .5 + .5 * Math.sin(a * .50);                         // stripes /
+    case 2:  return .5 + .5 * Math.cos(a * .50) * Math.cos(b * .50);     // cross-hatch
+    case 3:  return .5 + .5 * Math.sin(b * .55);                         // stripes \
+    default: return .5 + .5 * Math.sin((a + Math.abs(b)) * .45);         // chevrons
+  }
+}
 
 /* --- map baking: 16 bands so the game does not freeze --- */
 function mmHornear(){
@@ -3116,6 +3163,10 @@ function mmHornear(){
             const cc = c1 + (c0 - c1) * mz;
             if(k === 0) wr = cc; else if(k === 1) wg = cc; else wb = cc;
           }
+          // the domain hatch rides on its own tint, blended so the border keeps its gradient
+          const marca = mmMarca(dz2[0], wx, wz) * mz + mmMarca(dz2[1], wx, wz) * (1 - mz);
+          const tono = 1 + (marca - .5) * MM_MARCA;
+          wr *= tono; wg *= tono; wb *= tono;
           wt = .92;
         }
         // texture: fine grain and medium blotches, like map paper
@@ -3414,10 +3465,10 @@ function mmDibujar(){
     g.restore();
   }
 
-  // compass rose and scale
+  // compass rose and scale (the N clears the zone plate that sits over the map top)
   g.fillStyle = 'rgba(240,236,220,.92)'; g.font = 'bold 11px monospace';
-  g.textAlign = 'center'; g.fillText('N', W / 2, 17);
-  g.beginPath(); g.moveTo(W/2, 21); g.lineTo(W/2, 31); g.strokeStyle = 'rgba(240,236,220,.55)';
+  g.textAlign = 'center'; g.fillText('N', W / 2, 30);
+  g.beginPath(); g.moveTo(W/2, 34); g.lineTo(W/2, 44); g.strokeStyle = 'rgba(240,236,220,.55)';
   g.lineWidth = 1; g.stroke();
   if(W >= 300){                     // the scale bar does not fit in the small panel
     const esc = mmEscalaBonita(), ancho = esc * mm.esc;
@@ -3500,7 +3551,8 @@ function mmLeyendaMarca(){
     if(typeof i === 'number' && i >= 0 && ZONES[i]){
       const z = ZONES[i];
       clave = 'zona' + i;
-      txt = '<i style="background:' + ((z.ground && z.ground[1]) || z.accent || '#888') + '"></i>' +
+      // the glyph rides with the name: shape plus label, not only the biome colour
+      txt = glifoDom(i, (z.ground && z.ground[1]) || z.accent || '#888', 9) +
             '<span>' + (z.dom || '') + '</span>';
     }
   }
@@ -4406,6 +4458,21 @@ const duelEl = $('duel'), deathEl = $('death');
 function nivelDe(exp){ return Math.min(NIVEL_TOPE, 1 + Math.floor(exp / EXP_NIVEL)); }
 function hpMaxDe(lvl){ return 100 + 20*(lvl-1); }
 
+/* the zone sign: one shape per domain, next to the domain name (accessibility:
+   without it the only cue in the HUD would be the colour of the ground) */
+function pintarZona(txt){
+  const el = $('mmZona');
+  if(!el) return;
+  const n = parseInt(String(txt || '').slice(1), 10);   // 'D5 · CONTEXTO · SABANA' -> 5
+  const dentro = isFinite(n) && typeof glifoDom === 'function';
+  const glifo = dentro ? glifoDom(n - 1, '#f4ecd6', 10)
+                       : '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"' +
+                         ' style="flex:0 0 auto;display:block"><circle cx="5" cy="5" r="3.2"' +
+                         ' fill="none" stroke="#f4ecd6" stroke-width="1.4"/></svg>';
+  el.innerHTML = '<span class="badge">' + glifo + '<span></span></span>';
+  el.querySelector('.badge > span').textContent = txt || '';
+}
+
 function syncHUD(){
   const hpPct = Math.max(0, Math.min(100, G.hp / G.hpMax * 100));
   document.querySelector('#hud .bar.hp i').style.width = hpPct + '%';
@@ -4419,7 +4486,7 @@ function syncHUD(){
   const lvlEl = $('hLvl');   if(lvlEl) lvlEl.textContent = G.lvl;
   const nmEl  = $('hName');  if(nmEl)  nmEl.textContent = (me && me.nombre) || 'jugador';
   const coEl  = $('hCoins'); if(coEl)  coEl.textContent = G.coins;
-  const znEl  = $('mmZona'); if(znEl)  znEl.textContent = zonaEtiqueta;
+  pintarZona(zonaEtiqueta);
 }
 
 function darExp(n){
