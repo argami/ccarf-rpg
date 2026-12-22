@@ -54,6 +54,10 @@ CCARF_DECK=../ccar-f mise exec python@3.14.6 -- python tools/check_item_bank.py 
 mise exec python@3.14.6 -- python tools/test_item_bank.py
 ```
 
+`sync_item_bank.py` writes the **master-only** bank and refuses to run when the file on disk declares
+ingested sources: what it would drop is `tools/ingest.py`'s, so that tool is the one that rebuilds
+both halves (see below).
+
 `check_item_bank.py` looks for the master in `--deck`, then in `$CCARF_DECK`, and skips that half of
 the check when neither is given (the publishing job has no second checkout); `--require-deck` turns
 the skip into a failure, which is what a content change should be verified with.

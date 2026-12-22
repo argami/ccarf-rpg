@@ -83,6 +83,10 @@ mise exec python@3.14.6 -- python tools/test_ingest.py
 duplicates dropped with the id they duplicated, near-duplicates, ignored keys; plus the bank's
 item/pool/page sizes), which is what a content workstream should attach to its review.
 
+`tools/sync_item_bank.py` writes the master-only bank and refuses when the file declares ingested
+items; once a source is in, `ingest.py` (with or without `--deck`) is the tool that rebuilds the
+whole bank.
+
 After ingesting, the normal build publishes it:
 
 ```bash

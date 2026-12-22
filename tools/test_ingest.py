@@ -488,6 +488,24 @@ class Scale(Base):
 
 
 class Cli(Base):
+    def test_sync_refuses_to_overwrite_a_bank_with_ingested_items(self):
+        # tools/sync_item_bank.py writes the master-only bank: running it after an ingest would drop
+        # the ingested items without saying so, so it refuses and names the tool that can rebuild both
+        deck = check_item_bank.find_deck()
+        if not deck:
+            self.skipTest("flashcards master not found (set CCARF_DECK)")
+        base_path, _ = self.base_bank()
+        ingest.run(sources=[self.source([item()])], base_path=base_path,
+                   out_path=self.out(), write=True)
+        before = read(self.out())
+        proc = subprocess.run([sys.executable, os.path.join(HERE, "sync_item_bank.py"),
+                               "--deck", deck, "--out", self.out()],
+                              capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("REFUSED", proc.stdout)
+        self.assertIn("tools/ingest.py", proc.stdout)
+        self.assertEqual(read(self.out()), before)
+
     def test_the_committed_demo_source_ingests_and_dedupes(self):
         demo = os.path.join(ROOT, "content/sources/demo-import.json")
         self.assertTrue(os.path.exists(demo), demo)
