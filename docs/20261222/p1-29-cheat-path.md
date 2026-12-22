@@ -30,11 +30,15 @@ honest, because level, EXP and coins live in a payload the client writes.
 
 ## 2. What a player can do from the console, in three lines
 
-1. **Read the answer.** `POOL` is a page global: filter by the question, take `c`. Every question in
-   the game can be answered before it is shown.
+1. **Read the answer.** The 301 questions with their correct index are in the HTML the browser
+   downloaded (`const POOL`), so any parser gets the whole key. In play it is closer still: a creature
+   duel keeps the entries in `__dbg.duelo.D.preguntas` — question and correct index `c` together
+   (`tools/world_rules_patch.py:387`) — and a PvP duel derives its five from the server seed with an
+   LCG anyone can re-run on the same pool (`tools/pvp_patch.py:50-61`).
 2. **Win a PvP round.** Send `{t:'resp', d:<duel>, r:<n>, ok:1}` over the realm socket; there is no key
-   on the other side to contradict it. The reward is then applied locally by `pvp_patch.py:162`, so
-   even skipping the round entirely and calling `darExp(60)` reaches the same place.
+   on the other side to contradict it. The reward is applied locally by `pvp_patch.py:162`, and
+   `__dbg.darExp` is wired on purpose (`tools/save_patch.py:505`), so the duel is not even needed to
+   collect it.
 3. **Rewrite the save.** `PUT /p/<code>` with `{"rev":<live rev>,"payload":{...}}` is accepted as long
    as it is JSON under `MAX_BYTES`: level, EXP, HP, coins and the list of defeated creatures are
    whatever the client says.
