@@ -878,12 +878,13 @@ export class Reino {
     const c = censo || this.censo();
     const mio = c.get(yo.id);
     if (!mio) return null;
+    const nivel = nivelSock(yo);
     let best = null;
     for (const [id, v] of c) {
       if (id === yo.id) continue;
       if (v.z !== mio.z) continue;
       if (nombreClave(v.nombre) !== clave) continue;
-      if (Math.abs(v.lvl - nivelSock({ lvl: yo.lvl })) > MATCH_LVL) continue;
+      if (Math.abs(v.lvl - nivel) > MATCH_LVL) continue;
       if (!best || v.born > best.born) best = { id, born: v.born };
     }
     return best ? best.id : null;
@@ -1204,7 +1205,9 @@ export class Reino {
     const px = Number(d.px), pz = Number(d.pz);
     if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
     const r = Number(d.r) || 0, hp = Number(d.hp) || 0, lvl = Number(d.lvl) || 1;
-    const z = Number.isFinite(Number(d.z)) && d.z !== null && d.z !== "" ? Math.round(Number(d.z)) : zonaSock(a);
+    // an old client sends no zone: keep the last one it told us about
+    const zr = Number(d.z);
+    const z = (d.z !== null && d.z !== "" && Number.isFinite(zr)) ? Math.round(zr) : zonaSock(a);
 
     ws.serializeAttachment({ ...a, px, pz, r, hp, lvl, z });
     if (!this.activo(ws)) return;      // old tab of the same code: it doesn't speak
