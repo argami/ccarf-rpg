@@ -314,5 +314,10 @@
   "Si te quedas sin vida despiertas en la posada con la mitad de la vida: no pierdes experiencia, ni claudes, ni tu código.": "If your health runs out you wake up at the inn with half of it: you lose no experience, no claudes and no code.",
   "Pierdes la mitad de la vida y despiertas en la posada.": "You lose half your health and wake up at the inn.",
   "Conservas la experiencia, los claudes y tu código.": "You keep your experience, your claudes and your code.",
-  "primera criatura vencida — objetivo cumplido": "first creature beaten — objective complete"
+  "primera criatura vencida — objetivo cumplido": "first creature beaten — objective complete",
+  "acción": "action",
+  "atrás": "back",
+  "mapa": "map",
+  "hablar en la posada · retar": "talk at the inn · challenge",
+  "cerrar o escapar del combate": "close or flee the fight"
 }

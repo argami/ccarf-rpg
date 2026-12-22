@@ -85,6 +85,28 @@ parallel with the rest of `rpgStats()` and serves them as
 `data.rpg.funnel.{milestones,sessions,answers}` (JSON) and the
 "Embudo del juego / Funnel" section of the HTML panel.
 
+Per device ([P1#30] — how much of the audience arrives on a phone and never
+fights). `blob4` of the session row is `movil` or `escritorio`; rows written
+before the touch layer existed carry an empty label and are kept as their own
+group:
+
+```sql
+SELECT blob4 AS plataforma, count() AS sessions,
+       countIf(double1 = 1)  AS created,
+       countIf(double2 >= 0) AS first_creature,
+       countIf(double3 >= 0) AS first_duel,
+       countIf(double4 >= 0) AS first_level,
+       avg(double5)          AS minutes
+  FROM ccarf_rpg_sync
+ WHERE blob2 = 'rpg-sesion' AND blob1 NOT IN (<EXCLUDE>)
+ GROUP BY plataforma ORDER BY sessions DESC;
+```
+
+`first_creature >= 0` is the touch-relevant number: the session summary writes
+`-1` until the first fight opens, so a phone that lands, walks and finds nothing
+stays at `-1` forever. Shared as `data.rpg.funnel.platforms` and as the
+"Por dispositivo / By device" table next to the funnel.
+
 Reading the funnel with the saves table: `blob1` is the same hash on both
 sides, so `rpg-creado` (or any milestone) and `SELECT code, payload FROM
 partidas` count the same players. "202 of 206 at level 1" now has a

@@ -102,6 +102,31 @@ def serve(source):
     sys.exit("the local server did not start")
 
 
+def toque_cdp(pg):
+    """Sends real touch events through CDP (Playwright's touchscreen only taps).
+
+    The game reads Pointer Events, so the touch must be dispatched by the
+    browser: a synthetic `TouchEvent` would never carry `pointerType: touch`.
+    """
+    cdp = pg.context.new_cdp_session(pg)
+
+    def envia(tipo, x=0.0, y=0.0):
+        puntos = [] if tipo == "touchEnd" else [{"x": float(x), "y": float(y), "id": 1}]
+        cdp.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": puntos})
+
+    return envia
+
+
+def caja_de(pg, sel):
+    """Centre and size of the first element matching SEL, or None."""
+    return pg.evaluate(
+        "(s)=>{const e=document.querySelector(s); if(!e) return null;"
+        "const r=e.getBoundingClientRect();"
+        "if(!r.width || !r.height) return null;"
+        "return {x:Math.round(r.left + r.width/2), y:Math.round(r.top + r.height/2),"
+        " w:Math.round(r.width), h:Math.round(r.height)};}", sel)
+
+
 def boot(pg, player, timeout_ms=45000):
     """Waits for the loading screen to finish: either you are already in the kingdom
     (save recovered from localStorage) or the portal to create a character shows up."""
@@ -175,6 +200,18 @@ def main(argv):
     ap.add_argument("--ev", action="store_true",
                     help="records POST /ev and answers 204 locally instead of sending it: "
                          "the funnel payload without writing Analytics Engine rows")
+    ap.add_argument("--mobile", nargs="?", const="portrait", default=None,
+                    choices=["portrait", "landscape"],
+                    help="mobile emulation: 390x844 (portrait) or 844x390 (landscape), "
+                         "touch screen, no keyboard; the page detects (pointer: coarse)")
+    ap.add_argument("--stick", nargs=3, action="append", default=[],
+                    metavar=("DX", "DY", "SEG"),
+                    help="pushes the virtual stick DX,DY pixels from its centre and holds "
+                         "it SEG seconds with a real touch: the only way to prove touch "
+                         "movement without a keyboard")
+    ap.add_argument("--tapsel", action="append", default=[], metavar="SEL",
+                    help="taps the centre of a DOM element with a real touch (an action "
+                         "button, an answer, the pad); prints the size of what it hit")
 
     # steps run in the order they appear on the command line:
     # argparse would group them by type, so the sequence is read from argv
@@ -190,6 +227,10 @@ def main(argv):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a == "--waitfor":
             cola.append((a, argv[i + 1:i + 3])); i += 3
+        elif a == "--stick":
+            cola.append((a, argv[i + 1:i + 4])); i += 4
+        elif a == "--tapsel":
+            cola.append((a, [argv[i + 1]])); i += 2
         elif a == "--ev":
             cola.append((a, [])); i += 1
         elif a == "--offline":
@@ -207,7 +248,19 @@ def main(argv):
         with sync_playwright() as p:
             b = p.chromium.launch(headless=not args.headed,
                                   args=["--use-gl=angle", "--use-angle=metal"])
-            pg = b.new_page(viewport={"width": 1280, "height": 860})
+            # [P1#30] a phone is a different page: no keyboard, coarse pointer and
+            # a viewport meta that is actually read (is_mobile). The touch steps
+            # below only make sense here.
+            vista = {"width": 1280, "height": 860}
+            opciones = {}
+            if args.mobile:
+                vista = ({"width": 844, "height": 390} if args.mobile == "landscape"
+                         else {"width": 390, "height": 844})
+                opciones = {"is_mobile": True, "has_touch": True, "device_scale_factor": 3,
+                            "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+                                          "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
+                                          "Mobile/15E148 Safari/604.1"}
+            pg = b.new_page(viewport=vista, **opciones)
             if args.code:
                 pg.add_init_script(
                     "localStorage.setItem('ccarf_rpg_sync_v1',"
@@ -275,6 +328,14 @@ def main(argv):
                 print("[shot] " + ruta, flush=True)
                 pg.wait_for_load_state()
             boot(pg, quien)
+            toque = toque_cdp(pg) if (args.mobile or args.stick or args.tapsel) else None
+            if args.mobile:
+                print("[mobile] %s %dx%d touchpoints=%s coarse=%s tactil=%s" % (
+                    args.mobile, vista["width"], vista["height"],
+                    pg.evaluate("navigator.maxTouchPoints || 0"),
+                    pg.evaluate("matchMedia('(pointer: coarse)').matches"),
+                    pg.evaluate("!!(window.__tactil && __tactil.estado && __tactil.estado().activo)")),
+                    flush=True)
 
             for nombre, vals in cola:
                 if time.time() - t0 > args.timeout:
@@ -347,6 +408,52 @@ def main(argv):
                     pg.wait_for_timeout(400)
                     print("[click] %.0f %.0f -> %s" % (
                         x, y, pg.evaluate("__sel.estado() && __sel.estado().kind")), flush=True)
+                elif nombre == "--stick":
+                    # [P1#30] the pad is analog and has no key: this is a real
+                    # finger on it, held for SEG seconds, and the distance the
+                    # character actually walked
+                    if toque is None:
+                        raise SystemExit("--stick needs --mobile (or a touch page)")
+                    dx, dy, seg = float(vals[0]), float(vals[1]), float(vals[2])
+                    centro = caja_de(pg, "#joy")
+                    if not centro:
+                        print("[stick] no #joy on this page: the touch controls are off "
+                              "(?touch=0, or a build without them)", flush=True)
+                        continue
+                    antes = pg.evaluate("__dbg.me.pos.toArray().map(v=>+v.toFixed(2))")
+                    toque("touchStart", centro["x"], centro["y"])
+                    for k in range(1, 7):       # a finger does not teleport
+                        toque("touchMove", centro["x"] + dx * k / 6.0,
+                              centro["y"] + dy * k / 6.0)
+                        pg.wait_for_timeout(16)
+                    print("[stick] vector %s while held %.1f s" % (
+                        pg.evaluate("[+__tactil.estado().x.toFixed(2),"
+                                    "+__tactil.estado().y.toFixed(2),"
+                                    "+__tactil.estado().mag.toFixed(2)]"), seg), flush=True)
+                    pg.wait_for_timeout(int(seg * 1000))
+                    toque("touchEnd")
+                    pg.wait_for_timeout(200)
+                    despues = pg.evaluate("__dbg.me.pos.toArray().map(v=>+v.toFixed(2))")
+                    recorrido = ((despues[0] - antes[0]) ** 2 + (despues[2] - antes[2]) ** 2) ** 0.5
+                    print("[stick] %.1f,%.1f -> %.1f,%.1f  walked %.1f m" % (
+                        antes[0], antes[2], despues[0], despues[2], recorrido), flush=True)
+                elif nombre == "--tapsel":
+                    if toque is None:
+                        raise SystemExit("--tapsel needs --mobile (or a touch page)")
+                    # a selector may be computed in the page: js:"#dOpts .dopt:nth-child(" + (__dbg.duelo.D.preguntas[0].c+1) + ")"
+                    sel = vals[0]
+                    if sel.startswith("js:"):
+                        sel = pg.evaluate(sel[3:])
+                    caja = caja_de(pg, sel)
+                    if not caja:
+                        print("[tap] %s: not on screen" % sel, flush=True)
+                        continue
+                    toque("touchStart", caja["x"], caja["y"])
+                    pg.wait_for_timeout(50)
+                    toque("touchEnd")
+                    pg.wait_for_timeout(450)
+                    print("[tap] %s (%dx%d px) at %d,%d" % (
+                        sel, caja["w"], caja["h"], caja["x"], caja["y"]), flush=True)
                 elif nombre == "--shot":
                     ruta = os.path.join(args.out, vals[0] + ".png")
                     pg.screenshot(path=ruta)

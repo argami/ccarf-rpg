@@ -14,7 +14,10 @@ sent to `POST /ev` the moment it happens:
     sube_nivel      a level was reached (the level)
     sesion          ONE summary per session, the A8 minimum:
                     {creado, primera_criatura, primer_duelo, primer_nivel,
-                    minutos} — minutes since the session started, -1 = never
+                    minutos} — minutes since the session started, -1 = never.
+                    Its second label (P1#30) is 'movil' or 'escritorio', which
+                    is how the funnel answers "how many phones land and never
+                    fight"; default 'escritorio' when the touch layer is absent.
 
 Identity: `sha256(code)` truncated to 16 hex, computed in the browser with the
 same digest the Worker uses for the sync events, so a milestone and a save are
@@ -126,7 +129,17 @@ function evSesion(){
   if(EV.enviada) return;
   EV.enviada = true;
   evEnviar('sesion', [EV.creado, EV.criatura, EV.duelo, EV.nivel, evMinuto()],
-           [evBuild()]);
+           [evBuild(), evPlataforma()]);
+}
+// [P1#30] which device the session came from, as the second label of the one
+// row per session: "share of mobile sessions, and how many of them ever open a
+// fight" is a GROUP BY on this label, not a second series. Coarse pointer is a
+// phone or a tablet; a desktop with a mouse reports 'escritorio' (and the touch
+// layer is what answers, so there is one definition, not two).
+function evPlataforma(){
+  try{
+    return (window.__tactil && __tactil.plataforma) ? __tactil.plataforma() : 'escritorio';
+  }catch(e){ return 'escritorio'; }
 }
 addEventListener('pagehide', evSesion);
 addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden') evSesion(); });

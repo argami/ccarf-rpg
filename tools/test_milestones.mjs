@@ -179,6 +179,8 @@ await test("one session event per page load with the five A8 fields", async () =
   const ses = posts().filter((c) => c.body.ev === "sesion");
   assert.equal(ses.length, 1, "exactly one summary per load");
   assert.equal(ses[0].body.b[0], "2026-12-22 09:00 UTC", "the build rides along");
+  assert.equal(ses[0].body.b[1], "escritorio",
+    "no touch layer on the page: the session is a desktop one (P1#30)");
   assert.deepEqual(ses[0].body.d, [1, 0.4, 1.8, 3.3, 4.3],
     "creado, minute of the first creature fight, of the first duel, of the first level, total minutes");
 
@@ -188,6 +190,23 @@ await test("one session event per page load with the five A8 fields", async () =
   await flush();
   assert.equal(posts().filter((c) => c.body.ev === "sesion").length, 1,
     "a second chance to send is not a second row");
+});
+
+await test("the session says which device it came from (P1#30)", async () => {
+  // the touch layer answers: a phone reports 'movil' on the same session row,
+  // which is the label the panel groups by
+  globalThis.window = globalThis;
+  globalThis.__tactil = { plataforma: () => "movil" };
+  const m = await page();
+  advance(1000);
+  m.evSesion();
+  await flush();
+  const ses = posts().filter((c) => c.body.ev === "sesion");
+  assert.equal(ses.length, 1);
+  assert.equal(ses[0].body.b[1], "movil", "the device rides as the second label");
+  assert.equal(ses[0].body.b[0], "2026-12-22 09:00 UTC", "and the build is still blob3");
+  delete globalThis.__tactil;
+  delete globalThis.window;
 });
 
 await test("a session where nothing was reached says so with -1, not zeros", async () => {

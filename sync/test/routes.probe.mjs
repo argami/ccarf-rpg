@@ -480,7 +480,12 @@ const ok = (label) => pass.push(label);
     const sql = String((init && init.body) || '');
     SQL.push(sql);
     let data = [];
-    if (/countIf\(double1 = 1\)/.test(sql)) {
+    if (/countIf\(double1 = 1\)/.test(sql) && /GROUP BY plataforma/.test(sql)) {
+      data = [
+        { plataforma: 'movil', sessions: 25, created: 8, first_creature: 11, first_duel: 1, first_level: 2, minutes: 4.2 },
+        { plataforma: 'escritorio', sessions: 15, created: 4, first_creature: 6, first_duel: 1, first_level: 1, minutes: 9.1 },
+      ];
+    } else if (/countIf\(double1 = 1\)/.test(sql)) {
       data = [{ sessions: 40, created: 12, first_creature: 9, first_duel: 2, first_level: 3, minutes: 6.54 }];
     } else if (/AS hito/.test(sql)) {
       data = [
@@ -509,7 +514,14 @@ const ok = (label) => pass.push(label);
     assert.equal(f.milestones[1].players, 8, 'players per milestone: the funnel itself');
     assert.equal(f.milestones[1].times, 120, 'and how many times it happened');
     assert.deepEqual(f.answers[0], { domain: '3', answers: 120, pct_ok: 71.5, ms: 8300.4 });
+    /* [P1#30] the per-device block: the share of mobile sessions and how many
+       of them ever got to a fight is the question the card had to answer */
+    assert.deepEqual(f.platforms.map((p) => [p.platform, p.sessions, p.first_creature]),
+      [['movil', 25, 11], ['escritorio', 15, 6]],
+      'sessions per device, in the order the dataset returned them');
     assert.ok(SQL.some((s) => s.includes("blob2 = 'rpg-sesion'")), 'the session query names the event');
+    assert.ok(SQL.some((s) => /blob4 AS plataforma/.test(s)),
+      'the per-device query groups the session row by its device label');
     assert.ok(SQL.some((s) => /blob1 NOT IN/.test(s)), 'every funnel query skips the excluded codes');
 
     const h = await at('/stats?k=' + KEY + '&lang=en');
@@ -517,7 +529,10 @@ const ok = (label) => pass.push(label);
     assert.match(page, /Funnel/, 'the panel names the funnel');
     assert.match(page, /rpg-creado/);
     assert.match(page, /71\.5/, 'per-domain accuracy is rendered');
-    ok('GET /stats funnel: JSON block + HTML section (per milestone, per session, per domain)');
+    assert.match(page, /By device/, 'the panel shows the per-device funnel (P1#30)');
+    assert.match(page, /phone \/ tablet/, 'the mobile row is named, not the raw label');
+    assert.match(page, /62\.5/, 'and its share of the sessions (25 of 40)');
+    ok('GET /stats funnel: JSON block + HTML section (per milestone, per session, per device, per domain)');
   } finally {
     globalThis.fetch = realFetch;
   }
