@@ -43,6 +43,9 @@ SHARED = {
     'no', 'No', 'rival', 'plaza', 'Kingdom', 'Anthropic', 'WebGL', 'ERROR',
     'CCAR', 'flashcards', 'claudes', 'claude', 'AVATAR', 'Avatar', 'avatar',
     'hardware', 'Shift', 'Esc', 'zoom', 'pvp',
+    # protocol tokens and class names that live next to render sinks but are
+    # never painted: the socket's verbs and the HUD line's CSS state
+    'retoNo', 'vacio',
     # proper nouns the game keeps
     'Chrome', 'Edge', 'remoto',
     # brand and technology names identical in both views

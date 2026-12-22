@@ -695,12 +695,25 @@ function sanearNombreEnSave(ns, p) {
  *   client messages: {"t":"pos",...} presence, and the duel verbs:
  *     {"t":"reto","to":id}    challenges a player; the object records it
  *                             (host, guest, expiry) and relays {"t":"reto","de":...}
+ *                             A rival must be in the SAME ZONE and within the
+ *                             level window (MATCH_LVL); anything else never
+ *                             leaves the object.
+ *     {"t":"reto","n":nombre} the same challenge by TYPED NAME ([P1#37]): the
+ *                             object resolves the name itself, so by-name
+ *                             discovery never hands out a roster
  *     {"t":"acepta","to":id}  accepts; it only starts a duel over a live reto
  *                             record of that pair (one reto, one duel),
  *                             otherwise the sender gets {"t":"retoMal","de":...}
  *     {"t":"resp"|"timeout","d":duel,...} answers of the duel in course
- *   server messages: {"t":"join"|"pos"|"bye",...}, {"t":"reto",...},
- *     {"t":"retoMal",...}, {"t":"duelo",seed,host,guest,...}, {"t":"ronda",...}
+ *   server messages: {"t":"join"|"pos"|"bye","z",...}, {"t":"cerca","n"},
+ *     {"t":"reto",...}, {"t":"retoNo"}, {"t":"retoMal",...},
+ *     {"t":"duelo",seed,host,guest,...}, {"t":"ronda",...}
+ * `pos` carries the zone the player stands in (the HUD's "N nearby" is a
+ * count of proven identities in that zone, [P1#37]); {"t":"cerca","n"} is
+ * that number and carries nothing else — no ids, no positions — so discovery
+ * exposes nothing the room did not already show. {"t":"retoNo"} is the one
+ * uniform refusal (unknown name, wrong level, another zone): it never says
+ * which, so the object is not an oracle for who is online.
  * The ids are ephemeral (8 hex per code): two strangers see each other
  * knowing nothing about the other beyond the name they typed.
  *
@@ -723,8 +736,33 @@ const WS_DROP_LIMIT = 60;       // drops in a row -> 4008
    and past this the challenge can't start a duel. */
 const RETO_TTL_MS = 15 * 1000;
 
+/* Discovery ([P1#37]): the level window of a challenge. The kingdom has five
+   levels, so "level-matched" is the same level or the one next to it: a
+   brand-new aspirant never faces a level-5 knight, and the window is wide
+   enough that a lone player still finds a rival on a quiet server. */
+const MATCH_LVL = 1;
+
 function retoKey(host, guest) {
   return host + "|" + guest;
+}
+
+/** Level of a proven socket, clamped to the game's 1..5. */
+function nivelSock(a) {
+  const n = Math.round(Number(a && a.lvl));
+  return Number.isFinite(n) ? Math.max(1, Math.min(5, n)) : 1;
+}
+
+/** The zone (domain id) a proven socket stands in. The client sends it with
+ *  every pos; the handshake carries it as a first hint. */
+function zonaSock(a) {
+  const n = Math.round(Number(a && a.z));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Names are compared the way a player types them: case and stray spaces are
+ *  not identity (the id is). */
+function nombreClave(s) {
+  return String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").trim().slice(0, NOMBRE_MAX);
 }
 
 export class Reino {
@@ -773,6 +811,82 @@ export class Reino {
       if (a.pr && a.id === id && (a.born || 0) > born) { born = a.born || 0; best = ws; }
     }
     return best;
+  }
+
+  /** The room's census: one entry per proven identity (the newest socket, the
+   *  same rule voice follows), with the zone, the level and the name it
+   *  presents. `excluir` leaves a socket out — a departing one must not count
+   *  itself while the others are being told ([P1#37]). */
+  censo(excluir) {
+    const m = new Map();
+    for (const ws of this.state.getWebSockets()) {
+      if (excluir && ws === excluir) continue;
+      const a = ws.deserializeAttachment() || {};
+      if (!a.pr || !a.id) continue;
+      const prev = m.get(a.id);
+      if (prev && (prev.born || 0) >= (a.born || 0)) continue;
+      m.set(a.id, {
+        id: a.id, z: zonaSock(a), lvl: nivelSock(a),
+        nombre: a.nombre || "", born: a.born || 0,
+      });
+    }
+    return m;
+  }
+
+  /** How many OTHER proven players stand in my zone. The neighbourhood is the
+   *  zone (a domain), not a distance: it needs no coordinates, so the number
+   *  can be told without telling where anybody is. */
+  cerca(id, censo) {
+    const c = censo || this.censo();
+    const yo = c.get(id);
+    if (!yo) return 0;
+    let n = 0;
+    for (const [otro, v] of c) if (otro !== id && v.z === yo.z) n++;
+    return n;
+  }
+
+  /** Push {"t":"cerca","n"} to every proven socket whose number changed:
+   *  somebody arrived, left or walked into another zone. It is never called
+   *  per pos frame, so the count costs the room nothing in steady state. */
+  avisarCerca(excluir) {
+    const c = this.censo(excluir);
+    for (const ws of this.state.getWebSockets()) {
+      if (excluir && ws === excluir) continue;
+      const a = ws.deserializeAttachment() || {};
+      if (!a.pr || !a.id) continue;
+      const n = this.cerca(a.id, c);
+      if (a.cerca === n) continue;            // the screen already shows it
+      ws.serializeAttachment({ ...a, cerca: n });
+      try { ws.send(JSON.stringify({ t: "cerca", n })); } catch (e) {}
+    }
+  }
+
+  /** The one uniform refusal of a challenge ([P1#37]): a name nobody carries,
+  *  a level out of the window and a player in another zone answer the same
+  *  bytes, so the room never confirms who is online. */
+  retoCiego(ws) {
+    try { ws.send(JSON.stringify({ t: "retoNo" })); } catch (e) {}
+  }
+
+  /** Resolve a TYPED NAME to a rival: in my zone (you challenge who stands
+   *  beside you), comparable level (matchmaking) and never myself. Two
+   *  players may type the same name — ids are the identity — and then the
+   *  newest proven socket wins, the rule voice already follows. */
+  porNombre(nombre, yo, censo) {
+    const clave = nombreClave(nombre);
+    if (!clave) return null;
+    const c = censo || this.censo();
+    const mio = c.get(yo.id);
+    if (!mio) return null;
+    let best = null;
+    for (const [id, v] of c) {
+      if (id === yo.id) continue;
+      if (v.z !== mio.z) continue;
+      if (nombreClave(v.nombre) !== clave) continue;
+      if (Math.abs(v.lvl - nivelSock({ lvl: yo.lvl })) > MATCH_LVL) continue;
+      if (!best || v.born > best.born) best = { id, born: v.born };
+    }
+    return best ? best.id : null;
   }
 
   /** Ghost guard: an accepted socket that never proves anything is cut,
@@ -861,10 +975,14 @@ export class Reino {
       if (b && b.pr && b.id) {
         const wire = { ...b };
         delete wire.pr;
+        delete wire.cerca;              // our own count is ours, not part of who is here
         try { ws.send(JSON.stringify({ t: "join", ...wire })); } catch (e) {}
       }
     }
-    this.difundir({ t: "join", ...na, pr: undefined }, ws);
+    const mio = { ...na };
+    delete mio.cerca;
+    this.difundir({ t: "join", ...mio, pr: undefined }, ws);
+    this.avisarCerca();               // the neighbourhood just grew ([P1#37])
   }
 
   /** Duel state. The in-memory map is the play state; a minimal registry row
@@ -1017,6 +1135,7 @@ export class Reino {
       r: num("r", 0),
       hp: num("hp", 0),
       lvl: num("lvl", 1),
+      z: num("z", 0),               // the zone the player stands in ([P1#37])
       pr: 0,
     };
     server.serializeAttachment(yo);
@@ -1085,10 +1204,13 @@ export class Reino {
     const px = Number(d.px), pz = Number(d.pz);
     if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
     const r = Number(d.r) || 0, hp = Number(d.hp) || 0, lvl = Number(d.lvl) || 1;
+    const z = Number.isFinite(Number(d.z)) && d.z !== null && d.z !== "" ? Math.round(Number(d.z)) : zonaSock(a);
 
-    ws.serializeAttachment({ ...a, px, pz, r, hp, lvl });
+    ws.serializeAttachment({ ...a, px, pz, r, hp, lvl, z });
     if (!this.activo(ws)) return;      // old tab of the same code: it doesn't speak
-    this.difundir({ t: "pos", id: a.id, px, pz, r, hp, lvl }, ws);
+    this.difundir({ t: "pos", id: a.id, px, pz, r, hp, lvl, z }, ws);
+    // walking into another zone changes who is around: tell the room once
+    if (z !== zonaSock(a)) this.avisarCerca();
   }
 
   /** Challenges, answers and result. The server keeps track of health:
@@ -1096,11 +1218,24 @@ export class Reino {
   dueloMsg(ws, a, d) {
     const aId = String(d.to || "").slice(0, 12);
     if (d.t === "reto") {
-      if (!aId || aId === a.id) return;
-      const dst = this.sock(aId);
-      if (!dst) return;
-      this.retos().set(retoKey(a.id, aId),
-        { host: a.id, guest: aId, exp: Date.now() + RETO_TTL_MS });
+      // Discovery ([P1#37]): a challenge is by id (the avatar in front of
+      // you) or by TYPED NAME (resolved here, never handed out as a roster).
+      // Either way the rival has to stand in the same zone and inside the
+      // level window; everything else gets the one uniform refusal.
+      const censo = this.censo();
+      const yo = { id: a.id, lvl: nivelSock(a) };
+      let destino = null;
+      if (d.n) {
+        destino = this.porNombre(d.n, yo, censo);
+      } else if (aId && aId !== a.id) {
+        const otro = censo.get(aId), mio = censo.get(a.id);
+        if (otro && mio && otro.z === mio.z && Math.abs(otro.lvl - mio.lvl) <= MATCH_LVL) destino = aId;
+      }
+      if (!destino) return this.retoCiego(ws);
+      const dst = this.sock(destino);
+      if (!dst) return this.retoCiego(ws);
+      this.retos().set(retoKey(a.id, destino),
+        { host: a.id, guest: destino, exp: Date.now() + RETO_TTL_MS });
       try { dst.send(JSON.stringify({ t: "reto", de: a.id, nombre: a.nombre })); } catch (e) {}
       return;
     }
@@ -1188,6 +1323,7 @@ export class Reino {
     }
     this.difundir({ t: "bye", id: a.id }, ws);
     this.abandonaDuelos(a.id);
+    this.avisarCerca(ws);               // the neighbourhood shrank ([P1#37])
   }
 
   async webSocketClose(ws, code, reason) {
