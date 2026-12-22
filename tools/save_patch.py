@@ -17,7 +17,8 @@ The payload is versioned (`v`) and carries per-domain answer counters
 restore, so a save written by an older build comes forward without losing
 anything; adding a field means adding a step to `MIGRACIONES` and raising
 `V_SAVE`, never touching a published step. The beaten ledger (`vencidos[]`)
-is capped at `TOPE_VENCIDOS` because it rides in every save.
+is capped at `TOPE_VENCIDOS` because it rides in every save, and the misses
+notebook (`fallos[]`, [P1#28]) is capped at `TOPE_FALLOS` for the same reason.
 """
 
 CSS = """  /* ---------- portal: player code ---------- */
@@ -154,7 +155,7 @@ async function subirPartida(code, rev, payload, keepalive){
 // The payload travels versioned so one written by an older build can be brought
 // forward on restore. MIGRACIONES[n] upgrades v:n to v:(n+1); a new field means
 // a new step plus V_SAVE++, never an edit to a step already published.
-const V_SAVE = 2;
+const V_SAVE = 3;
 const TOPE_VENCIDOS = 30;      // the beaten ledger rides in every save: cap it
 const CTR_DOMS = ['1', '2', '3', '4', '5'];
 
@@ -221,6 +222,14 @@ const MIGRACIONES = {
     st.vencidos = recortarVencidos(st.vencidos);
     st.v = 2;
     return st;
+  },
+  // v2 -> v3: the misses notebook ([P1#28]). An older save simply has no
+  // misses recorded; the notebook arrives with the first fight after the load
+  // and rides the payload from then on, bounded by TOPE_FALLOS.
+  2: function(st){
+    st.fallos = recortarFallos(st.fallos);
+    st.v = 3;
+    return st;
   }
 };
 function migrar(payload){
@@ -259,7 +268,9 @@ function estadoActual(){
     // Bounded: the list rides in every save ([P1#59]).
     vencidos: listaVencidos(),
     // answers counted by the domain of the question ([P1#26])
-    dominio: normalizarDominios(contadorDominios)
+    dominio: normalizarDominios(contadorDominios),
+    // the misses notebook ([P1#28]): bounded, normalised, keyed by question
+    fallos: fallosParaGuardar()
   };
 }
 
@@ -420,6 +431,9 @@ function aplicarPartida(st){
   st = migrar(st);
   contadorDominios = normalizarDominios(st.dominio);
   vencidosSesion = recortarVencidos(st.vencidos);
+  // [P1#28] the notebook merges what the server keeps with this browser's
+  // mirror, so a save written by another device never loses a local miss
+  cargarFallos(st.fallos);
   if(versionPrevia < V_SAVE) marcarSucio();
   // what the server just gave us is already there: an identical first save
   // must not be written back (hashEnviado starts with the loaded payload)
