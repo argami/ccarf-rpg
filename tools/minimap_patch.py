@@ -30,8 +30,15 @@ CSS_NUEVO = """  #mini{position:fixed;right:18px;top:16px;width:186px;height:186
   #mmLeyenda i{width:7px;height:7px;border-radius:50%;display:inline-block;
         box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   #mmLeyenda b{font-weight:400;opacity:.55;font-size:8px}
-  #mini .mmpie{position:absolute;left:0;right:0;bottom:42px;text-align:center;font-size:9px;
-        letter-spacing:.1em;color:#cfd8c8;text-shadow:0 1px 3px #000;pointer-events:none;z-index:3}
+  /* the hint under the map rides on the same dark plate as the zone badge: as bare text
+     over the bright map it measured 1.06:1 (WCAG AA wants 4.5), and the plate is what
+     makes it readable on savanna and on snow alike */
+  #mini .mmpie{position:absolute;left:50%;transform:translateX(-50%);bottom:42px;
+        font-size:9px;letter-spacing:.1em;white-space:nowrap;color:#f4ecd6;
+        background:rgba(12,10,8,.84);border:1px solid rgba(255,255,255,.20);
+        border-radius:999px;padding:2px 9px;pointer-events:none;z-index:3;
+        text-shadow:0 1px 3px rgba(0,0,0,.95);box-shadow:0 2px 10px rgba(0,0,0,.5)}
+  #mini .mmpie:empty{display:none}   /* no hint in the small panel: no empty pill either */
   .dot{position:absolute;width:6px;height:6px;border-radius:3px;display:none}"""
 
 JS_VIEJO_INI = "// ---------------- HUD labels and minimap"
@@ -147,8 +154,9 @@ const MM_TIERRA = MM_ZONAS.map(z=>[z.g0, z.g1]);
 const MM_MARCA = .26;                                 // how hard the hatch bites (+-13 %)
 function mmMarca(i, x, z){
   const a = x * .58 + z * .42, b = z * .58 - x * .42;  // rotated axes: no screen-aligned grid
-  // wavelengths of 10-14 m: at the small panel that is 7-10 px, at full view 5-7 px,
-  // so the hatch survives the downscale instead of turning into grey noise
+  // wavelengths of roughly 14-22 m (2*pi/(0.58*0.5) = 21.7 m): ~10-15 px on the small panel
+  // and ~7-11 px at full view, so the hatch survives the downscale instead of turning into
+  // grey noise; the axes are rotated so the pattern never lines up with the screen grid
   switch(i % 5){
     case 0:  return Math.max(0, Math.cos(a * .60) * Math.cos(b * .60));  // dots
     case 1:  return .5 + .5 * Math.sin(a * .50);                         // stripes /
@@ -592,6 +600,8 @@ function mmLeyendaMarca(){
     txt = '<i style="background:#ffd479;border-radius:2px"></i><span>' + nom + '</span>';
   } else {
     const i = mm.hoverZona;
+    // the domain index doubles as the ZONES index (ZONES runs D1..D5 in order), so the same
+    // number drives the glyph, the hatch and the name; pintarZona derives it from the 'D<n>' label
     if(typeof i === 'number' && i >= 0 && ZONES[i]){
       const z = ZONES[i];
       clave = 'zona' + i;

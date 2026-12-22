@@ -171,6 +171,8 @@
   "cámara": "camera",
   "girar la cámara": "turn the camera",
   "zoom": "zoom",
+  "rueda": "wheel",
+  "rueda · arrastra · M": "wheel · drag · M",
   "Shift": "Shift",
   "correr": "run",
   "hablar": "talk",

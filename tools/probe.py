@@ -21,7 +21,9 @@ and run left to right.
                     the running total on each --puts step (also one final line)
   --contrast        measures WCAG AA contrast of every HUD text over the terrain
                     behind it (screenshot with the chrome hidden, per-pixel
-                    background, worst case across the box) and exits 1 on any fail
+                    background, worst case across the box), opens the full map so
+                    its footer and legend are read in the state where they exist,
+                    and exits 1 on any failure or unmeasurable text
 
 Examples:
   # a single question
@@ -110,14 +112,21 @@ HUD_TEXTS = [
     ("hud bar labels",    "#hud .lbl",      4.5),
     ("hud bar numbers",   "#hud .num",      4.5),
     ("zone badge",        "#mmZona .badge span", 4.5),
-    ("minimap footer",    "#mini .mmpie",   4.5),
-    ("minimap legend",    "#mmLeyenda",     4.5),
     ("log line",          "#log .ln",       4.5),
     # the two glyph buttons are `disabled` unless a rival is at hand or you are in a
     # duel; WCAG 1.4.3 leaves inactive components out, so their glyph is exempt and
     # the caption of the always-available small buttons is what gets measured
     ("action bar glyph",  "#barra .b .gl",  4.5),
     ("action bar caption", "#barra .b small", 4.5),
+]
+
+# HUD texts that only exist with the full map open: the footer hint is empty in the small
+# panel and the legend only shows under the pointer. Measuring them with the map closed
+# reports "not visible" and proves nothing, so the gate opens the map (KeyM is a real user
+# path) and points at a region before reading them.
+HUD_MAPA = [
+    ("minimap footer",    "#mini .mmpie",   4.5),
+    ("minimap legend",    "#mmLeyenda",     4.5),
 ]
 
 # text that cannot reach AA by design: reported with its ratio, not counted as a failure
@@ -177,7 +186,11 @@ def _ratio(l1, l2):
 
 
 def _pasada_contraste(pg, entradas):
-    """One measurement pass over `entradas` = [(label, selector, AA threshold)]."""
+    """One measurement pass over `entradas` = [(label, selector, AA threshold)].
+
+    Returns (medidos, fallos, sin_medir): an entry the pass could not render is *not* a
+    pass -- it is counted apart so a skipped box can never hide inside a clean total.
+    """
     import io
     from PIL import Image
 
@@ -192,16 +205,18 @@ def _pasada_contraste(pg, entradas):
                 "text-shadow:none!important')) e.remove();}")
 
     esc = fondo.width / pg.viewport_size["width"]      # screenshot px per CSS px
-    fallos = 0
+    medidos, fallos, sin_medir = 0, 0, 0
     for d in sonda:
         if d.get("missing"):
             print("[contrast] %-18s %-22s %7s %5s  %s" %
                   (d["label"], d["sel"], "-", "n/a", "not in the DOM"), flush=True)
+            sin_medir += 1
             continue
         x, y, w, h = d["rect"]
         if w < 1 or h < 1:
             print("[contrast] %-18s %-22s %7s %5s  %s" %
                   (d["label"], d["sel"], "-", "n/a", "not visible"), flush=True)
+            sin_medir += 1
             continue
         # inset the crop: borders and rounded corners are not the surface the glyph sits on
         dentro = max(1.0, min(w, h) * 0.15)
@@ -224,6 +239,7 @@ def _pasada_contraste(pg, entradas):
                 peor, fondo_peor = r, base
         exento = HUD_EXENTOS.get(d["label"])
         ok = peor >= d["umbral"]
+        medidos += 1
         if not ok and not exento:
             fallos += 1
         print("[contrast] %-18s %-22s %6.2f %5s  rgb(%3d,%3d,%3d) %.0fpx/%s%s" % (
@@ -234,7 +250,57 @@ def _pasada_contraste(pg, entradas):
             "" if d["shadow"] == "none" else " +shadow"), flush=True)
         if exento:
             print("[contrast]   note: " + exento, flush=True)
-    return fallos
+    return medidos, fallos, sin_medir
+
+
+_MAPA_ABIERTO_JS = ("()=>{const m=document.getElementById('mini');"
+                    "return !!(m && m.classList.contains('big'));}")
+
+
+def _abrir_mapa(pg):
+    """Opens the full map with M and puts the pointer over a domain.
+
+    Returns True when the footer and the legend really render (map open, a region under the
+    pointer). Never fakes the state with classList: M is the path a player takes, so the
+    gate measures the same DOM the player sees.
+    """
+    try:
+        ya_abierto = pg.evaluate(_MAPA_ABIERTO_JS)
+        if not ya_abierto:
+            pg.keyboard.press("KeyM")
+            pg.wait_for_timeout(800)
+        if not pg.evaluate(_MAPA_ABIERTO_JS):
+            print("[contrast] the map did not open with M", flush=True)
+            return False
+        r = pg.evaluate("()=>{const r=document.getElementById('mini')"
+                        ".getBoundingClientRect();return [r.x,r.y,r.width,r.height];}")
+        # the legend only appears while a domain is under the pointer; the centre of the map
+        # is the player's own tile, so sweep a few points around it until one lights up
+        for fx, fy in ((.30, .32), (.68, .30), (.30, .70), (.68, .70), (.5, .20), (.5, .80)):
+            pg.mouse.move(r[0] + r[2] * fx, r[1] + r[3] * fy)
+            pg.wait_for_timeout(260)
+            if pg.evaluate("()=>{const l=document.getElementById('mmLeyenda');"
+                           "return !!(l && l.classList.contains('on'));}"):
+                z = pg.evaluate("()=>{const l=document.getElementById('mmLeyenda');"
+                                "return (l.textContent || '').trim();}")
+                print("[contrast] map open, legend on: " + z[:60], flush=True)
+                return True
+        print("[contrast] the map opened but no domain showed its legend", flush=True)
+        return False
+    except Exception as e:
+        print("[contrast] could not open the map: " + str(e)[:80], flush=True)
+        return False
+
+
+def _cerrar_mapa(pg):
+    """Puts the map back as it was found, so later steps photograph the usual screen."""
+    try:
+        if pg.evaluate(_MAPA_ABIERTO_JS):
+            pg.keyboard.press("KeyM")
+            pg.wait_for_timeout(500)
+        pg.mouse.move(4, 4)
+    except Exception:
+        pass
 
 
 def medir_contraste(pg):
@@ -245,7 +311,10 @@ def medir_contraste(pg):
     pixels behind it -- translucent panel over snow, minimap under the zone
     badge, bare savanna under the log -- worst case across the 5th/50th/95th
     luminance percentile of that patch. The frameless log is measured twice:
-    at rest (exempt, documented) and hovered, where it must pass.
+    at rest (exempt, documented) and hovered, where it must pass. The map footer
+    and the hover legend are measured with the full map open, the only state in
+    which they render; a box the gate cannot render counts as a failure, never
+    as a silent pass.
     """
     # the log has no lines at the start of a session: seed one so its colour is
     # measurable, and take it out again at the end
@@ -258,21 +327,35 @@ def medir_contraste(pg):
 
     print("[contrast] %-18s %-22s %7s %5s  %s" %
           ("element", "text", "ratio", "AA", "background"), flush=True)
-    fallos = _pasada_contraste(pg, HUD_TEXTS)
+    medidos, fallos, sin_medir = _pasada_contraste(pg, HUD_TEXTS)
 
     try:
         pg.hover("#log", timeout=3000)
         pg.wait_for_timeout(350)
-        fallos += _pasada_contraste(pg, HUD_HOVER)
+        m, f, s = _pasada_contraste(pg, HUD_HOVER)
+        medidos, fallos, sin_medir = medidos + m, fallos + f, sin_medir + s
         pg.mouse.move(4, 4)
     except Exception as e:
         print("[contrast] could not hover the log: " + str(e)[:80], flush=True)
+        sin_medir += len(HUD_HOVER)
 
-    print("[contrast] %d HUD texts below AA (exemptions: %s)" %
-          (fallos, ", ".join(HUD_EXENTOS) or "none"), flush=True)
+    if _abrir_mapa(pg):
+        m, f, s = _pasada_contraste(pg, HUD_MAPA)
+        medidos, fallos, sin_medir = medidos + m, fallos + f, sin_medir + s
+    else:
+        print("[contrast] minimap footer and legend were not measured", flush=True)
+        sin_medir += len(HUD_MAPA)
+    _cerrar_mapa(pg)
+
+    total = len(HUD_TEXTS) + len(HUD_HOVER) + len(HUD_MAPA)
+    print("[contrast] %d/%d measured · %d below AA · %d not measured (exemptions: %s)" % (
+        medidos, total, fallos, sin_medir, ", ".join(HUD_EXENTOS) or "none"), flush=True)
+    if sin_medir:
+        print("[contrast] a box the gate could not render is not a pass: %d unmeasured "
+              "count as failures" % sin_medir, flush=True)
     pg.evaluate("()=>{document.querySelectorAll('[data-contraste]')"
                 ".forEach(e=>e.remove());}")
-    return fallos
+    return fallos + sin_medir
 
 
 def boot(pg, player, timeout_ms=45000):
@@ -520,7 +603,7 @@ def main(argv):
     finally:
         srv.terminate()
     if fallos_contraste:
-        sys.exit("[probe] %d HUD texts below WCAG AA" % fallos_contraste)
+        sys.exit("[probe] %d HUD texts below WCAG AA or not measurable" % fallos_contraste)
 
 
 if __name__ == "__main__":
