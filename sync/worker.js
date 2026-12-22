@@ -10,6 +10,8 @@
  *   GET  /reino/<zona>  (Upgrade: websocket) -> the presence room (Durable Object)
  *   POST /err                     -> 204, one error report to the log + analytics
  *   POST /ev                      -> 204, one playable milestone (analytics only)
+ *   GET  /reto/<code>             -> 200 {dia, hecho, racha, ayer}: today's state
+ *   POST /reto/<code>  {dia}      -> 200 {dia, hecho, nueva, racha} | 409 {error:"dia"}
  *   GET  /stats?k=<STATS_KEY>     -> the kingdom's panel (&format=json for data)
  *   GET  /copiar?k=...&ns=p       -> KV -> D1 migration (dead without the old KV)
  *   POST /podar {k,ns,dry}        -> pruning of the saves table
@@ -244,6 +246,8 @@ function registrarError(request, env) {
  *   muerte          d1 level                         b1 zone
  *   sube_nivel      d1 level reached
  *   creado          (nothing else needed)
+ *   reto_diario     d1 counted for the streak (1 new day, 0 repeat), d2 streak
+ *                   b1 the UTC day played (P1#36; the challenge's seed)
  *   sesion          d1 created, d2/d3/d4 minutes of the first creature,
  *                   first duel and first level (-1 = never), d5 minutes played
  *                   b2 'movil'|'escritorio' (P1#30: the device of the session)
@@ -251,7 +255,7 @@ function registrarError(request, env) {
  * One point per milestone, never per frame: the client sends when the thing
  * happens. Nothing is stored — the dataset is the whole warehouse and the
  * panel reads it. */
-const EV_HITOS = ["creado", "pelea_iniciada", "respuesta", "muerte", "duelo", "sube_nivel", "sesion"];
+const EV_HITOS = ["creado", "pelea_iniciada", "respuesta", "muerte", "duelo", "sube_nivel", "sesion", "reto_diario"];
 const EV_HASH_RE = /^[0-9a-f]{16}$/;
 
 function hitoNumero(v) {
@@ -1473,7 +1477,95 @@ const ESQL = {
       "WHERE excluded.rev > partidas.rev",
     podarViejos: "DELETE FROM partidas WHERE ts < ?1",
   },
+  reto: {
+    leerDias: "SELECT dia FROM retos_diarios WHERE code = ?1 ORDER BY dia DESC LIMIT ?2",
+    marcar: "INSERT INTO retos_diarios(code, dia, ts) VALUES(?1, ?2, ?3) ON CONFLICT(code, dia) DO NOTHING",
+  },
 };
+
+/* ------------------------------------------------ reto diario (P1#36) --- */
+/* The only state the daily challenge keeps on the server: which UTC days a
+ * player has completed. The challenge itself (its five questions) is derived
+ * on the client from the day, so everyone gets the same one and nothing has
+ * to be stored for it.
+ *
+ * The day is always the server's. A player who moves the system clock sees
+ * another day's questions — that is how the deterministic seed is meant to
+ * work — but cannot make them count: a completion claimed for any day but
+ * today is refused. Completing the same day twice is idempotent (nueva:false)
+ * and leaves the streak untouched. */
+
+const RETO_DIAS = 400;      // past days read for the streak walk
+
+/** YYYY-MM-DD in UTC. The calendar day of the game is UTC on purpose: it is
+ *  the only boundary every player shares. */
+export function diaUTC(ms) {
+  return new Date(Number(ms) || 0).toISOString().slice(0, 10);
+}
+
+/** A YYYY-MM-DD string moved by n days, in UTC. */
+function diaMas(dia, n) {
+  const t = Date.parse(dia + "T00:00:00Z");
+  if (!Number.isFinite(t)) return "";
+  return diaUTC(t + n * 86400000);
+}
+
+/** Consecutive days ending today — or ending yesterday while today is still
+ *  pending, so the run is "alive" until the day is over. */
+export function rachaDe(dias, hoy) {
+  const set = new Set(Array.isArray(dias) ? dias : []);
+  let cursor = set.has(hoy) ? hoy : diaMas(hoy, -1);
+  let n = 0;
+  while (cursor && set.has(cursor)) { n++; cursor = diaMas(cursor, -1); }
+  return n;
+}
+
+/** GET /reto/<code> -> {dia, hecho, racha, ayer}
+ *  POST /reto/<code> {dia} -> {dia, hecho:true, nueva, racha} | 409 {error:"dia", dia} */
+async function retoRoute(request, env, ctx, code) {
+  const db = env.RPG_DB || null;
+  if (!db) return json({ error: "sin almacen" }, 503);
+  if (request.method !== "GET" && request.method !== "POST") {
+    return json({ error: "method not allowed" }, 405);
+  }
+  const hoy = diaUTC(Date.now());
+  const leerDias = async () => {
+    const r = await db.prepare(ESQL.reto.leerDias).bind(code, RETO_DIAS).all();
+    const filas = (r && r.results) || [];
+    return filas.map((f) => String(f.dia || "")).filter(Boolean);
+  };
+
+  if (request.method === "GET") {
+    const dias = await leerDias();
+    return json({ dia: hoy, hecho: dias.includes(hoy), racha: rachaDe(dias, hoy), ayer: dias[0] || "" });
+  }
+
+  let body = null;
+  try { body = await request.json(); } catch (e) {}
+  const dia = body && typeof body.dia === "string" ? body.dia : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ error: "dia" }, 400);
+  if (dia !== hoy) return json({ error: "dia", dia: hoy }, 409);
+
+  const antes = await leerDias();
+  const nueva = !antes.includes(hoy);
+  if (nueva) {
+    await db.prepare(ESQL.reto.marcar).bind(code, hoy, Date.now()).run();
+    // one point per completion, never per attempt: a repeated POST is not a
+    // second day, and the panel counts days
+    const h = await hashCode(code);
+    if (env.AE) {
+      try {
+        env.AE.writeDataPoint({
+          indexes: [h],
+          blobs: [h, "rpg-reto", hoy, ""],   // blob3 = the day: the panel counts per date
+          doubles: [1, 0, 0],
+        });
+      } catch (e) {}
+    }
+  }
+  const dias = nueva ? [hoy, ...antes] : antes;
+  return json({ dia: hoy, hecho: true, nueva, racha: rachaDe(dias, hoy) });
+}
 
 let dbns = null;
 function baseDe(env, ns) {
@@ -1718,6 +1810,18 @@ export default {
         return json({ ns, seco, listadas, copiadas, saltadas, borradas, sinTocar });
       } catch (e) {
         return json({ error: String((e && e.message) || e), ns, paso: parts[0] }, 500);
+      }
+    }
+
+    // the daily challenge: GET or POST /reto/<code>
+    if (parts[0] === "reto") {
+      if (parts.length !== 2) return json({ error: "not found" }, 404);
+      const quien = parts[1].toUpperCase();
+      if (!CODE_RE.test(quien)) return json({ error: "bad code" }, 400);
+      try {
+        return await retoRoute(request, env, ctx, quien);
+      } catch (e) {
+        return json({ error: "storage", detail: String((e && e.message) || e) }, 503);
       }
     }
 
