@@ -1,15 +1,26 @@
 /**
- * Save retry protocol tests for the game's save code (card [P0#8+#9], client half).
+ * Tests for the game's save code: retry protocol ([P0#8+#9]) and the versioned
+ * payload with per-domain counters and a bounded `vencidos[]`
+ * ([P1#26+#59·A7]).
  *
- * The save protocol lives inside tools/save_patch.py as the `JS` and
- * `GATE_WIRING` payload literals. This harness extracts them, runs them in a
- * stubbed DOM with a scripted fetch and drives `guardarPartida` through the
- * card's cases. Run: node tools/test_save_protocol.mjs
+ * The save code lives inside tools/save_patch.py as the `JS` and `GATE_WIRING`
+ * payload literals. This harness extracts them, runs them in a stubbed DOM with
+ * a scripted fetch and drives the real functions. Run:
+ * node tools/test_save_protocol.mjs
  *
+ * Protocol:
  *   1. a second consecutive 409 is never mistaken for a success: the save
  *      stays dirty and the foreign rev is not adopted without a write;
  *   2. a real storage failure backs off instead of hot-retrying;
  *   3. the happy path still commits the rev only after a confirmed write.
+ *
+ * Payload v2:
+ *   4. `migrar` takes a v1 payload with no counters to v2 without losing data;
+ *   5. the chain is idempotent and never downgrades a newer save;
+ *   6. answering counts ok/ko by domain and the counters land in the payload;
+ *   7. a restored save keeps its counters and keeps counting on top of them;
+ *   8. `vencidos[]` is capped: a hundred wins still ship a bounded payload,
+ *      and the cap keeps the newest entries.
  */
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,6 +49,12 @@ globalThis.localStorage = {
 };
 globalThis.addEventListener = () => {};
 globalThis.setInterval = () => 0;
+globalThis.window = globalThis;   // the payload hangs its test hook on window
+// guardarPartida stages the save when the browser is offline; node's own
+// navigator is a getter, so it is replaced with defineProperty
+Object.defineProperty(globalThis, "navigator", {
+  value: { onLine: true }, configurable: true, writable: true,
+});
 const __el = () => ({
   classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
   addEventListener(){}, focus(){}, style: {},
@@ -80,13 +97,17 @@ const PERSONAJE_BASE = 'knight';
 let jugando = true;
 let personajeElegido = 'knight', alturaElegida = 'medio', zonaElegida = '1';
 let alEntrar = null;
+// only the shape matters here; the game computes the max HP from the level
+const hpMaxDe = (lvl) => 100 + (lvl - 1) * 44;
+const __entrar = [];
 const cambiarPersonaje = () => Promise.resolve();
-const entrarAlReino = () => {};
+const entrarAlReino = (nombre) => { __entrar.push(nombre); };
 const toast2 = () => {};
 `;
 
 const EXPORTS = `
 export { guardarPartida, marcarSucio, leerSync, escribirSync, subirPartida, bajarPartida };
+export { migrar, estadoActual, anotarRespuesta, aplicarPartida, listaVencidos, dominiosActuales };
 export const dbg = {
   get sucio(){ return sucio; },
   get guardando(){ return guardando; },
@@ -94,7 +115,25 @@ export const dbg = {
   get ultimo(){ return ultimoEnvio; },
   get backoff(){ try { return reintentoTras; } catch { return undefined; } },
   set backoff(v){ try { reintentoTras = v; } catch {} },
+  get tope(){ return TOPE_VENCIDOS; },
+  get version(){ return V_SAVE; },
+  get firmaEnviada(){ return hashEnviado; },
+  set firmaEnviada(v){ hashEnviado = v; },
+  set sucio(v){ sucio = !!v; },
 };
+export const reiniciar = () => {
+  contadorDominios = null;
+  vencidosSesion = null;
+  mobs.length = 0;
+  __entrar.length = 0;
+  alEntrar = null;
+  G.hp = 80; G.exp = 5; G.lvl = 2; G.coins = 3; G.hpMax = 100;
+  personajeElegido = 'knight'; alturaElegida = 'medio'; zonaElegida = '1';
+  me.nombre = 'tester'; me.pos.x = 1.234; me.pos.z = 5.678; me.heading = 0.5;
+};
+export const entrarLlamadas = __entrar;
+export const alEntrarAhora = () => alEntrar;
+export const addMob = (m) => { mobs.push(m); return m; };
 `;
 
 const dir = mkdtempSync(join(tmpdir(), "saveproto-"));
@@ -104,7 +143,11 @@ writeFileSync(
   PREAMBLE + "\n" + block("JS") + "\n" + block("GATE_WIRING") + "\n" + EXPORTS + "\n"
 );
 const payload = await import(pathToFileURL(modPath).href);
-const { guardarPartida, marcarSucio, leerSync, escribirSync, dbg } = payload;
+const {
+  guardarPartida, marcarSucio, leerSync, escribirSync, dbg,
+  migrar, estadoActual, anotarRespuesta, aplicarPartida, listaVencidos,
+  dominiosActuales, reiniciar, entrarLlamadas, addMob, alEntrarAhora,
+} = payload;
 
 /** Arm the next responses, clear the request log and reset the clock.
  *  It deliberately does NOT touch the backoff: tests clear it explicitly. */
@@ -116,6 +159,9 @@ function arm(steps) {
 /** Fresh state for the start of a test. */
 function reset() {
   dbg.backoff = 0;
+  // the signature of the last confirmed write belongs to the previous test:
+  // leaving it set would swallow this test's write as "nothing changed"
+  dbg.firmaEnviada = null;
 }
 /** Seed a saved game. */
 function seed(rev) {
@@ -195,4 +241,203 @@ test("real storage failure: backs off instead of hot-retrying", async () => {
   assert.equal(leerSync().rev, 4);
   assert.equal(dbg.backoff, 0, "a confirmed write clears the backoff");
   assert.equal(dbg.sucio, false);
+});
+
+/* ===================================================================== *
+ *  Payload v2: versioned migration, per-domain counters, bounded list    *
+ * ===================================================================== */
+
+/** A save exactly as v1 shipped it: `v: 1`, no counters, no cap. */
+function fixtureV1(extra) {
+  return Object.assign({
+    v: 1,
+    ts: 1700000000000,
+    nombre: 'veterano',
+    personaje: 'knight',
+    altura: 'alto',
+    zona: '3',
+    pos: [-120.5, 240.25],
+    rumbo: 1.25,
+    hp: 60, exp: 300, lvl: 3, coins: 14,
+    vencidos: ['2:3', '5:1', '1:0'],
+  }, extra || {});
+}
+
+const SIN_CONTAR = {
+  '1': { ok: 0, ko: 0 }, '2': { ok: 0, ko: 0 }, '3': { ok: 0, ko: 0 },
+  '4': { ok: 0, ko: 0 }, '5': { ok: 0, ko: 0 },
+};
+
+test("migrate: a v1 payload with no counters becomes v2 without losing data", () => {
+  reiniciar();
+  const v1 = fixtureV1();
+  const antes = JSON.stringify(v1);
+  const st = migrar(v1);
+
+  assert.equal(st.v, 2, "the payload carries the current version");
+  assert.equal(JSON.stringify(v1), antes, "the incoming payload is not mutated in place");
+  for (const campo of ["ts", "nombre", "personaje", "altura", "zona", "hp", "exp", "lvl", "coins"]) {
+    assert.deepEqual(st[campo], v1[campo], `the v1 field "${campo}" survives the migration`);
+  }
+  assert.deepEqual(st.pos, v1.pos, "the position survives");
+  assert.equal(st.rumbo, v1.rumbo, "the heading survives");
+  assert.deepEqual(st.vencidos, v1.vencidos, "a short vencidos list is left as it is");
+  assert.deepEqual(st.dominio, SIN_CONTAR,
+    "counters start at zero: a v1 save never knew which domains were answered");
+});
+
+test("migrate: a payload without `v` at all is a v1", () => {
+  const viejo = { nombre: 'sin version', exp: 12 };
+  const st = migrar(viejo);
+  assert.equal(st.v, 2);
+  assert.equal(st.exp, 12);
+  assert.deepEqual(st.dominio, SIN_CONTAR);
+});
+
+test("migrate: idempotent, and it never downgrades a newer save", () => {
+  const uno = migrar(fixtureV1());
+  const dos = migrar(JSON.parse(JSON.stringify(uno)));
+  assert.deepEqual(dos, uno, "a v2 payload goes through unchanged");
+
+  const futuro = { v: 3, dominio: { '1': { ok: 7, ko: 2 } }, exp: 9, otraCosa: [1] };
+  const st = migrar(futuro);
+  assert.equal(st.v, 3, "a save from a newer build keeps its version");
+  assert.deepEqual(st.dominio, futuro.dominio, "and keeps the counters it brought");
+  assert.equal(st.exp, 9);
+  assert.equal(st.altura, undefined, "the migration invents no fields");
+});
+
+test("migrate: junk counters and junk vencidos are normalised, not trusted", () => {
+  const st = migrar({
+    v: 1,
+    dominio: { '1': { ok: 'x', ko: -3 }, '9': { ok: 5, ko: 5 } },
+    vencidos: ['2:1', '2:1', null, 7, '', '3:2'],
+  });
+  assert.deepEqual(st.dominio['1'], { ok: 0, ko: 0 }, "non-numeric counters fall to zero");
+  assert.equal(st.dominio['9'], undefined, "a domain outside 1..5 is dropped");
+  assert.deepEqual(Object.keys(st.dominio).sort(), ['1', '2', '3', '4', '5'],
+    "the counters always have exactly the five domains");
+  assert.deepEqual(st.vencidos, ['2:1', '3:2'], "duplicates and non-strings are dropped");
+});
+
+test("migrate: a v1 save longer than the cap is trimmed to the newest entries", () => {
+  const muchos = Array.from({ length: 60 }, (_, i) => `c:${i}`);
+  const st = migrar(fixtureV1({ vencidos: muchos }));
+  assert.equal(st.vencidos.length, 30, "the cap applies on the way in too");
+  assert.equal(st.vencidos[0], 'c:30', "the thirty oldest are dropped");
+  assert.equal(st.vencidos[29], 'c:59', "the newest one stays");
+});
+
+test("counters: answering updates ok/ko by the domain of the question", () => {
+  reiniciar();
+  dbg.sucio = false;
+
+  const st0 = estadoActual();
+  assert.equal(st0.v, 2, "estadoActual emits the current version");
+  assert.deepEqual(st0.dominio, SIN_CONTAR, "a fresh game starts every domain at zero");
+
+  anotarRespuesta('1', true);
+  anotarRespuesta('1', true);
+  anotarRespuesta('1', false);
+  anotarRespuesta('4', false);
+  anotarRespuesta('9', true);      // not a domain of the game
+  anotarRespuesta(null, true);     // no question at all
+
+  const dom = estadoActual().dominio;
+  assert.deepEqual(dom['1'], { ok: 2, ko: 1 }, "D1: two answers right, one wrong");
+  assert.deepEqual(dom['4'], { ok: 0, ko: 1 }, "D4: one answered, wrong");
+  assert.deepEqual(dom['2'], { ok: 0, ko: 0 }, "a domain nobody asked about stays at zero");
+  assert.equal(dbg.sucio, true, "an answer marks the game dirty so it is saved");
+});
+
+test("restore: a v2 save keeps its counters and keeps counting on top", () => {
+  reiniciar();
+  dbg.sucio = false;
+  aplicarPartida({
+    v: 2, ts: 1, nombre: 'veterano', exp: 300, lvl: 3, hp: 40, coins: 7,
+    pos: [10, 20], rumbo: 0.5, vencidos: ['1:0', '1:1'], zona: '2',
+    dominio: { '1': { ok: 5, ko: 1 }, '2': { ok: 0, ko: 4 },
+               '3': { ok: 0, ko: 0 }, '4': { ok: 0, ko: 0 }, '5': { ok: 0, ko: 0 } },
+  });
+
+  const tras = estadoActual();
+  assert.equal(tras.lvl, 3, "the level is applied");
+  assert.equal(tras.exp, 300, "the experience is applied");
+  assert.equal(tras.coins, 7, "the claudes are applied");
+  assert.equal(tras.hp, 40, "the health is applied");
+  // the position is not written onto `me` here: aplicarPartida hands it to the
+  // entry routine (the real one teleports the player with it)
+  assert.deepEqual(alEntrarAhora().pos, [10, 20], "the position is handed to the entry");
+  assert.equal(dbg.sucio, false, "a current payload is not marked dirty: nothing to migrate");
+  assert.deepEqual(tras.dominio['1'], { ok: 5, ko: 1 }, "the loaded counters are live");
+  assert.deepEqual(tras.vencidos, ['1:0', '1:1'], "the restored marks are kept");
+  assert.deepEqual(entrarLlamadas.slice(-1), ['veterano'], "the kingdom is entered with that save");
+
+  anotarRespuesta('2', true);
+  assert.deepEqual(estadoActual().dominio['2'], { ok: 1, ko: 4 },
+    "answering adds to the loaded counters instead of resetting them");
+});
+
+test("restore: a v1 save migrates on the way in and plays", () => {
+  reiniciar();
+  dbg.sucio = false;
+  aplicarPartida(fixtureV1());
+
+  assert.equal(dbg.sucio, true, "an old payload is marked dirty: the migration gets written back");
+
+  const st = estadoActual();
+  assert.equal(st.v, 2, "the restored payload is v2");
+  assert.equal(st.exp, 300);
+  assert.equal(st.lvl, 3);
+  assert.equal(st.coins, 14);
+  assert.deepEqual(alEntrarAhora().pos, [-120.5, 240.25], "the old position is restored");
+  assert.equal(alEntrarAhora().rumbo, 1.25, "the old heading is restored");
+  assert.deepEqual(st.dominio, SIN_CONTAR, "counters exist from the moment it loads");
+  assert.deepEqual(st.vencidos, ['2:3', '5:1', '1:0'], "the creature marks survive");
+  assert.deepEqual(entrarLlamadas.slice(-1), ['veterano'], "the game plays straight away");
+
+  anotarRespuesta('5', true);
+  assert.deepEqual(estadoActual().dominio['5'], { ok: 1, ko: 0 },
+    "the migrated counters work like any other");
+});
+
+test("vencidos: a hundred wins still ship a bounded payload", () => {
+  reiniciar();
+  for (let i = 0; i < 100; i++) addMob({ name: 'm' + i, clave: `z${i}:${i}`, beaten: true });
+
+  const st = estadoActual();
+  assert.equal(st.vencidos.length, dbg.tope, "capped at the top of the list");
+  assert.equal(st.vencidos[0], 'z70:70', "the oldest beyond the cap is gone");
+  assert.equal(st.vencidos[st.vencidos.length - 1], 'z99:99', "the newest win is kept");
+
+  const bytes = JSON.stringify(st).length;
+  assert.ok(bytes < 1200, `payload stays small after 100 wins (${bytes} bytes)`);
+});
+
+test("vencidos: the cap keeps the newest, also across a save and reload", () => {
+  reiniciar();
+  const lleno = Array.from({ length: 30 }, (_, i) => `a:${i}`);
+  aplicarPartida({ v: 2, vencidos: lleno, dominio: SIN_CONTAR });
+  addMob({ name: 'nuevo', clave: 'b:1', beaten: true });
+
+  const st = estadoActual();
+  assert.equal(st.vencidos.length, 30, "one more win does not grow the list");
+  assert.ok(st.vencidos.includes('b:1'), "the fresh win is in");
+  assert.ok(!st.vencidos.includes('a:0'), "the oldest mark falls out");
+});
+
+test("payload: the counters and the version travel in the PUT body", async () => {
+  reiniciar();
+  reset();
+  arm([{ status: 200, json: { rev: 5 } }]);
+  seed(4);
+  anotarRespuesta('3', true);
+  marcarSucio();
+  await guardarPartida();
+
+  assert.equal(globalThis.__CALLS.length, 1, "one write");
+  const enviado = globalThis.__CALLS[0].body.payload;
+  assert.equal(enviado.v, 2, "the payload that goes up is v2");
+  assert.deepEqual(enviado.dominio['3'], { ok: 1, ko: 0 }, "the counters go up with it");
+  assert.ok(Array.isArray(enviado.vencidos), "vencidos still travels");
 });

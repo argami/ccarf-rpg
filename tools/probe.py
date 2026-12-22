@@ -464,7 +464,8 @@ def main(argv):
                     help="seeds a code into localStorage before loading "
                          "(tests the 'I already have a save' path)")
     ap.add_argument("--log-put", action="store_true",
-                    help="prints the vencidos field of every GET/PUT /p/<code> seen")
+                    help="prints the version, per-domain counters, size and vencidos of "
+                         "every GET/PUT payload to /p/<code>")
     ap.add_argument("--peer", action="append", metavar="ID",
                     help="opens a second browser context (a second player) next to the "
                          "main one, for presence and PvP checks")
@@ -540,9 +541,10 @@ def main(argv):
                         if req.method.upper() == "PUT" and "/p/" in req.url:
                             body = json.loads(req.post_data or "{}")
                             pay = body.get("payload") or {}
-                            print("[put] code=%s rev=%s vencidos=%s" % (
+                            print("[put] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s" % (
                                 req.url.rsplit("/p/", 1)[-1], body.get("rev"),
-                                json.dumps(pay.get("vencidos"))), flush=True)
+                                pay.get("v"), json.dumps(pay.get("dominio")),
+                                len(json.dumps(pay)), json.dumps(pay.get("vencidos"))), flush=True)
                     except Exception as e:
                         print("[put] unreadable: " + str(e)[:80], flush=True)
 
@@ -552,9 +554,10 @@ def main(argv):
                         if req.method.upper() == "GET" and "/p/" in req.url and resp.status == 200:
                             body = json.loads(resp.text() or "{}")
                             pay = body.get("payload") or {}
-                            print("[get] code=%s rev=%s vencidos=%s" % (
+                            print("[get] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s" % (
                                 req.url.rsplit("/p/", 1)[-1], body.get("rev"),
-                                json.dumps(pay.get("vencidos"))), flush=True)
+                                pay.get("v"), json.dumps(pay.get("dominio")),
+                                len(json.dumps(pay)), json.dumps(pay.get("vencidos"))), flush=True)
                     except Exception:
                         pass
 
