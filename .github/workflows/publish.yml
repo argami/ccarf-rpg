@@ -53,6 +53,10 @@ jobs:
           test -s site/vendor/three/addons/loaders/GLTFLoader.js
           test -s site/vendor/three/addons/utils/SkeletonUtils.js
           ! grep -q unpkg.com site/game.html
+          # [P1#33] the published page must stay installable: manifest, icons
+          # (192/512/maskable, real PNG sizes), both pages linked, no service
+          # worker, and no 404 when the manifest and the icons are served
+          python tools/check_pwa.py
 
       - name: Fetch gh-pages
         uses: actions/checkout@v4

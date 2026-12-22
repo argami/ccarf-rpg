@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 
+import pwa
 import vendor_three
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -569,7 +570,7 @@ async function cargarMonstruos(){
 """
     out = out[:start] + new_mobs + out[end:]
 
-    import inns_patch, lazy_models, plaza_patch, river_patch, chargen_patch, lazy_world, log_patch, fantasy_patch, adventurers_patch, no_bots, save_patch, collide_patch, river_ground_patch, mobs_territory_patch, world_rules_patch, zones_geo_patch, presence_patch, pvp_patch, minimap_patch, health_patch, castle_patch, control_patch, mobs_double_patch, selection_patch, hud_patch, duel_patch, confirm_patch, pvp_exit_patch, contact_patch, aggro_patch, review_patch, loading_patch, action_bar_patch, gl_patch, death_patch, milestones_patch, first_minute_patch, touch_patch, language_patch, startup_fallback_patch, errors_patch, stats_data_patch, stats_patch
+    import inns_patch, lazy_models, plaza_patch, river_patch, chargen_patch, lazy_world, log_patch, fantasy_patch, adventurers_patch, no_bots, save_patch, collide_patch, river_ground_patch, mobs_territory_patch, world_rules_patch, zones_geo_patch, presence_patch, pvp_patch, minimap_patch, health_patch, castle_patch, control_patch, mobs_double_patch, selection_patch, hud_patch, duel_patch, confirm_patch, pvp_exit_patch, contact_patch, aggro_patch, review_patch, loading_patch, action_bar_patch, gl_patch, death_patch, milestones_patch, first_minute_patch, touch_patch, language_patch, startup_fallback_patch, errors_patch, stats_data_patch, stats_patch, pwa_patch
     out = inns_patch.post_patch(inns_patch.apply(out))
     out = lazy_models.apply(out)
     out = plaza_patch.apply(out)
@@ -618,6 +619,7 @@ async function cargarMonstruos(){
     out = errors_patch.apply(out)
     out = stats_data_patch.apply(out)
     out = stats_patch.apply(out)
+    out = pwa_patch.apply(out)
 
     # build stamp: the page itself says which version the site is serving
     import datetime
@@ -628,6 +630,11 @@ async function cargarMonstruos(){
     # the demo root serves the same import map as site/: vendor first, then HTML
     vendor_files = vendor_three.publish(os.path.join(ROOT, "demo/vendor/three"))
     print("vendor three -> demo/vendor/three (%d files)" % vendor_files)
+
+    # the demo root is served by tools/probe.py, so it carries the same manifest
+    # and icons as site/: an installable page in dev too, and no 404 on the head
+    pwa_files = pwa.publish(os.path.join(ROOT, "demo"))
+    print("pwa -> demo (%d files)" % pwa_files)
 
     open(os.path.join(ROOT, "demo/_build_check.txt"), "w").write("ok")
     if not os.path.exists(HTML + ".bak"):

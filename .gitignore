@@ -4,6 +4,10 @@ site/
 # vendor copy refreshed on every build for the demo root (source of truth: assets/vendor/)
 demo/vendor/
 
+# manifest and icons published for the demo root on every build (source: assets/pwa/)
+demo/manifest.webmanifest
+demo/icons/
+
 # original model material the build does not need
 assets/quaternius/bestiary/
 assets/quaternius/bestiary.zip
