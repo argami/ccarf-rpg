@@ -20,7 +20,7 @@ Everything below was measured in the tree, not quoted from the plan: `main` @ `f
 | The verdict of a round is a bit the client sends | `tools/pvp_patch.py:148` → `{t:'resp', d, r, ok: idx === c.c ? 1 : 0}` | — |
 | The Durable Object believes that bit | `sync/worker.js:1152` → `acierto: d.t === "resp" && d.ok === 1` | — |
 | The DO holds no answer key: a duel record is `{id, host, guest, ronda, ok, vida, nombres, seed}` | `sync/worker.js:1121-1126`; the seed goes to both seats at `:1130` | — |
-| Damage, winner and the payout amounts are decided server-side | `ronda()` at `sync/worker.js:901-914` (hit 10, miss 5, floored at 0); winner at `:1155`; `exp: 60, coins: 5` at `:1142` and `:1161` | — |
+| Damage, winner and the payout amounts are decided server-side | `ronda()` at `sync/worker.js:901-914` (hit 10, miss 5, floored at 0); end-of-duel at `:1155` and the winner at `:1159-1160`; `exp: 60, coins: 5` at `:1142` and `:1161` | — |
 | But the payout is applied by the client | `tools/pvp_patch.py:162` → `if(gane){ darExp(fin.exp || 60); G.coins += (fin.coins || 5); }` | — |
 | And the save is stored verbatim: no field in the payload is inspected | written by `tools/save_patch.py:147-161` (`hp, exp, lvl, coins, vencidos`); stored by `sync/worker.js:1283-1327` as `JSON.stringify(body.payload)`; the only edit is `sanearNombreEnSave` (`:1291`) | size cap only (`MAX_BYTES`) |
 
@@ -48,7 +48,7 @@ honest, because level, EXP and coins live in a payload the client writes.
 - **It is a study game.** The thing cheating buys is the answer to the question you were supposed to
   learn; there is no ranking, no prize and no shared economy. Nobody is compared against anybody.
 - **The currency does not leave the session.** `claudes` buy inn services only — drink, ration, hot
-  plate, bed — which restore HP (`tools/inns_patch.py:54-59`, `:155-160`). The whole shop is a slower
+  plate, bed — which restore HP (`tools/inns_patch.py:54-59`, `:155-165`). The whole shop is a slower
   walk back to the inn.
 - **What must not be wrong is already server-side.** Damage per round, the winner, the 45 s duel
   expiry (`DUELO_VENCIMIENTO`, `sync/worker.js:35`) and the optimistic `rev` of a save are decided by
