@@ -30,12 +30,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const py = readFileSync(join(here, "save_patch.py"), "utf8");
 
-/** Extract one triple-quoted payload block from the patch file. */
-function block(name) {
+/** Extract one triple-quoted payload block from a patch file. */
+function block(name, file = "save_patch.py") {
+  const py = readFileSync(join(here, file), "utf8");
   const m = py.match(new RegExp(`(?:^|\\n)${name} = (r?)"""([\\s\\S]*?)"""\\s*(?:\\n|$)`));
-  if (!m) throw new Error(`save_patch.py: block "${name}" not found`);
+  if (!m) throw new Error(`${file}: block "${name}" not found`);
   return m[2];
 }
 
@@ -103,6 +103,10 @@ const __entrar = [];
 const cambiarPersonaje = () => Promise.resolve();
 const entrarAlReino = (nombre) => { __entrar.push(nombre); };
 const toast2 = () => {};
+/* [P1#28] the misses notebook rides the same payload: its module reads $ and
+ * looks questions up in the bank (empty here: no question is offered). */
+const $ = (id) => globalThis.document.getElementById(id);
+const POOL = [];
 `;
 
 const EXPORTS = `
@@ -124,6 +128,8 @@ export const dbg = {
 export const reiniciar = () => {
   contadorDominios = null;
   vencidosSesion = null;
+  window.__fallos_cajon = {};          // [P1#28] the notebook starts empty too
+  try { localStorage.removeItem('ccarf_fallos_v1'); } catch (e) {}
   mobs.length = 0;
   __entrar.length = 0;
   alEntrar = null;
@@ -140,7 +146,8 @@ const dir = mkdtempSync(join(tmpdir(), "saveproto-"));
 const modPath = join(dir, "payload.mjs");
 writeFileSync(
   modPath,
-  PREAMBLE + "\n" + block("JS") + "\n" + block("GATE_WIRING") + "\n" + EXPORTS + "\n"
+  PREAMBLE + "\n" + block("JS") + "\n" + block("GATE_WIRING") + "\n" +
+    block("JS", "misses_patch.py") + "\n" + EXPORTS + "\n"
 );
 const payload = await import(pathToFileURL(modPath).href);
 const {
@@ -274,7 +281,7 @@ test("migrate: a v1 payload with no counters becomes v2 without losing data", ()
   const antes = JSON.stringify(v1);
   const st = migrar(v1);
 
-  assert.equal(st.v, 2, "the payload carries the current version");
+  assert.equal(st.v, dbg.version, "the payload carries the current version");
   assert.equal(JSON.stringify(v1), antes, "the incoming payload is not mutated in place");
   for (const campo of ["ts", "nombre", "personaje", "altura", "zona", "hp", "exp", "lvl", "coins"]) {
     assert.deepEqual(st[campo], v1[campo], `the v1 field "${campo}" survives the migration`);
@@ -289,7 +296,7 @@ test("migrate: a v1 payload with no counters becomes v2 without losing data", ()
 test("migrate: a payload without `v` at all is a v1", () => {
   const viejo = { nombre: 'sin version', exp: 12 };
   const st = migrar(viejo);
-  assert.equal(st.v, 2);
+  assert.equal(st.v, dbg.version);
   assert.equal(st.exp, 12);
   assert.deepEqual(st.dominio, SIN_CONTAR);
 });
@@ -299,9 +306,9 @@ test("migrate: idempotent, and it never downgrades a newer save", () => {
   const dos = migrar(JSON.parse(JSON.stringify(uno)));
   assert.deepEqual(dos, uno, "a v2 payload goes through unchanged");
 
-  const futuro = { v: 3, dominio: { '1': { ok: 7, ko: 2 } }, exp: 9, otraCosa: [1] };
+  const futuro = { v: 4, dominio: { '1': { ok: 7, ko: 2 } }, exp: 9, otraCosa: [1] };
   const st = migrar(futuro);
-  assert.equal(st.v, 3, "a save from a newer build keeps its version");
+  assert.equal(st.v, 4, "a save from a newer build keeps its version");
   assert.deepEqual(st.dominio, futuro.dominio, "and keeps the counters it brought");
   assert.equal(st.exp, 9);
   assert.equal(st.altura, undefined, "the migration invents no fields");
@@ -333,7 +340,7 @@ test("counters: answering updates ok/ko by the domain of the question", () => {
   dbg.sucio = false;
 
   const st0 = estadoActual();
-  assert.equal(st0.v, 2, "estadoActual emits the current version");
+  assert.equal(st0.v, dbg.version, "estadoActual emits the current version");
   assert.deepEqual(st0.dominio, SIN_CONTAR, "a fresh game starts every domain at zero");
 
   anotarRespuesta('1', true);
@@ -350,11 +357,11 @@ test("counters: answering updates ok/ko by the domain of the question", () => {
   assert.equal(dbg.sucio, true, "an answer marks the game dirty so it is saved");
 });
 
-test("restore: a v2 save keeps its counters and keeps counting on top", () => {
+test("restore: a current save keeps its counters and keeps counting on top", () => {
   reiniciar();
   dbg.sucio = false;
   aplicarPartida({
-    v: 2, ts: 1, nombre: 'veterano', exp: 300, lvl: 3, hp: 40, coins: 7,
+    v: dbg.version, ts: 1, nombre: 'veterano', exp: 300, lvl: 3, hp: 40, coins: 7,
     pos: [10, 20], rumbo: 0.5, vencidos: ['1:0', '1:1'], zona: '2',
     dominio: { '1': { ok: 5, ko: 1 }, '2': { ok: 0, ko: 4 },
                '3': { ok: 0, ko: 0 }, '4': { ok: 0, ko: 0 }, '5': { ok: 0, ko: 0 } },
@@ -386,7 +393,7 @@ test("restore: a v1 save migrates on the way in and plays", () => {
   assert.equal(dbg.sucio, true, "an old payload is marked dirty: the migration gets written back");
 
   const st = estadoActual();
-  assert.equal(st.v, 2, "the restored payload is v2");
+  assert.equal(st.v, dbg.version, "the restored payload is at the current version");
   assert.equal(st.exp, 300);
   assert.equal(st.lvl, 3);
   assert.equal(st.coins, 14);
@@ -437,7 +444,7 @@ test("payload: the counters and the version travel in the PUT body", async () =>
 
   assert.equal(globalThis.__CALLS.length, 1, "one write");
   const enviado = globalThis.__CALLS[0].body.payload;
-  assert.equal(enviado.v, 2, "the payload that goes up is v2");
+  assert.equal(enviado.v, dbg.version, "the payload that goes up is at the current version");
   assert.deepEqual(enviado.dominio['3'], { ok: 1, ko: 0 }, "the counters go up with it");
   assert.ok(Array.isArray(enviado.vencidos), "vencidos still travels");
 });

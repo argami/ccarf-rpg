@@ -541,10 +541,11 @@ def main(argv):
                         if req.method.upper() == "PUT" and "/p/" in req.url:
                             body = json.loads(req.post_data or "{}")
                             pay = body.get("payload") or {}
-                            print("[put] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s" % (
+                            print("[put] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s fallos=%d" % (
                                 req.url.rsplit("/p/", 1)[-1], body.get("rev"),
                                 pay.get("v"), json.dumps(pay.get("dominio")),
-                                len(json.dumps(pay)), json.dumps(pay.get("vencidos"))), flush=True)
+                                len(json.dumps(pay)), json.dumps(pay.get("vencidos")),
+                                len(pay.get("fallos") or [])), flush=True)
                     except Exception as e:
                         print("[put] unreadable: " + str(e)[:80], flush=True)
 
@@ -554,10 +555,11 @@ def main(argv):
                         if req.method.upper() == "GET" and "/p/" in req.url and resp.status == 200:
                             body = json.loads(resp.text() or "{}")
                             pay = body.get("payload") or {}
-                            print("[get] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s" % (
+                            print("[get] code=%s rev=%s v=%s dominio=%s bytes=%d vencidos=%s fallos=%d" % (
                                 req.url.rsplit("/p/", 1)[-1], body.get("rev"),
                                 pay.get("v"), json.dumps(pay.get("dominio")),
-                                len(json.dumps(pay)), json.dumps(pay.get("vencidos"))), flush=True)
+                                len(json.dumps(pay)), json.dumps(pay.get("vencidos")),
+                                len(pay.get("fallos") or [])), flush=True)
                     except Exception:
                         pass
 
