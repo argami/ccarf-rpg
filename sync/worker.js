@@ -9,6 +9,7 @@
  *   PUT  /p/<code>  {rev,payload} -> 200 {rev, ts} | 409 {error:"conflict", rev}
  *   GET  /reino/<zona>  (Upgrade: websocket) -> the presence room (Durable Object)
  *   POST /err                     -> 204, one error report to the log + analytics
+ *   POST /ev                      -> 204, one playable milestone (analytics only)
  *   GET  /stats?k=<STATS_KEY>     -> the kingdom's panel (&format=json for data)
  *   GET  /copiar?k=...&ns=p       -> KV -> D1 migration (dead without the old KV)
  *   POST /podar {k,ns,dry}        -> pruning of the saves table
@@ -19,7 +20,8 @@
  *
  * Every operation leaves one point in Analytics Engine, with the "rpg-" prefix
  * the kingdom has always used. The code is never stored in the clear: only its
- * sha256 truncated to 16 hex, which is good for counting and nothing else.
+ * sha256 truncated to 16 hex, which is good for counting and nothing else —
+ * `/ev` receives that hash, never the code.
  */
 
 const CORS = {
@@ -225,6 +227,72 @@ function registrarError(request, env) {
     .catch(() => json({ error: "bad payload" }, 400));
 }
 
+/* ---------------------------------------------------------------- /ev --- */
+/* [P1#23] A playable milestone, reported by the game as it happens: the
+ * funnel (created → first creature → first duel → first level) is measured,
+ * not eyeballed. The body is {h, ev, d?, b?}:
+ *
+ *   h  sha256(code) truncated to 16 lowercase hex — the same identity the
+ *      sync events carry, so both streams join on blob1. The browser hashes
+ *      the code: it never reaches this route.
+ *   ev one of EV_HITOS (an allowlist, so a typo cannot invent a series).
+ *   d  up to five numbers, b up to two labels (24 chars), positional:
+ *
+ *   pelea_iniciada  d1 questions, d2 is-boss (0|1)   b1 'mob'|'pvp', b2 domain
+ *   respuesta       d1 ok (0|1), d2 milliseconds     b1 domain of the question
+ *   duelo           d1 result (1 won, 0 lost)        b1 'pvp'
+ *   muerte          d1 level                         b1 zone
+ *   sube_nivel      d1 level reached
+ *   creado          (nothing else needed)
+ *   sesion          d1 created, d2/d3/d4 minutes of the first creature,
+ *                   first duel and first level (-1 = never), d5 minutes played
+ *
+ * One point per milestone, never per frame: the client sends when the thing
+ * happens. Nothing is stored — the dataset is the whole warehouse and the
+ * panel reads it. */
+const EV_HITOS = ["creado", "pelea_iniciada", "respuesta", "muerte", "duelo", "sube_nivel", "sesion"];
+const EV_HASH_RE = /^[0-9a-f]{16}$/;
+
+function hitoNumero(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function registrarHito(request, env) {
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  const len = Number(request.headers.get("content-length") || "0");
+  if (len > 4096) return json({ error: "too big" }, 413);
+  return request.json()
+    .then((d) => {
+      if (!d || typeof d !== "object") return json({ error: "bad payload" }, 400);
+      const h = typeof d.h === "string" ? d.h : "";
+      if (!EV_HASH_RE.test(h)) return json({ error: "bad hash" }, 400);
+      const ev = typeof d.ev === "string" ? d.ev : "";
+      if (!EV_HITOS.includes(ev)) return json({ error: "bad event" }, 400);
+      if (d.d != null && !Array.isArray(d.d)) return json({ error: "bad doubles" }, 400);
+      if (d.b != null && !Array.isArray(d.b)) return json({ error: "bad blobs" }, 400);
+      const crudo = Array.isArray(d.d) ? d.d : [];
+      const doubles = [0, 1, 2, 3, 4].map((i) => hitoNumero(crudo[i]));
+      const etiquetas = [0, 1].map((i) => {
+        const v = Array.isArray(d.b) ? d.b[i] : "";
+        return typeof v === "string" ? v.slice(0, 24) : "";
+      });
+      if (env.AE) {
+        try {
+          env.AE.writeDataPoint({
+            indexes: [h],
+            blobs: [h, "rpg-" + ev, etiquetas[0], etiquetas[1]],
+            doubles,
+          });
+        } catch (e) {
+          // analytics must never break the game's reporting
+        }
+      }
+      return new Response(null, { status: 204, headers: CORS });
+    })
+    .catch(() => json({ error: "bad payload" }, 400));
+}
+
 /* ---------------------------------------------------------------- /stats --- */
 
 async function q(env, sql, ms = 8000) {
@@ -361,7 +429,7 @@ async function rpgStats(env) {
     }
   };
   const W = RPG_NOT_EXCLUDED;
-  const [totals, c1h, c24h, c7d, c30d, daily, byCountry] = await Promise.all([
+  const [totals, c1h, c24h, c7d, c30d, daily, byCountry, milestones, sessions, answers] = await Promise.all([
     safe("r_totals", `SELECT count(DISTINCT blob1) AS codes, count() AS eventos,
              min(timestamp) AS first_seen, max(timestamp) AS last_seen
         FROM ${DATASET} WHERE 1=1${W}`),
@@ -380,6 +448,27 @@ async function rpgStats(env) {
           SELECT blob1, argMax(blob4, timestamp) AS pais, max(timestamp) AS ultima
             FROM ${DATASET} WHERE 1=1${W} GROUP BY blob1
         ) GROUP BY pais ORDER BY players DESC`),
+    /* The funnel. `202 of 206 at level 1` is a question about how far players
+       get, not about how many exist: these three queries are that answer.
+       Players are counted per milestone on the truncated hash, which is the
+       same blob1 the saves write, so a milestone and a save are one person. */
+    safe("r_milestones", `SELECT blob2 AS hito, count(DISTINCT blob1) AS players,
+             count() AS times
+        FROM ${DATASET}
+       WHERE blob2 IN ('rpg-creado', 'rpg-pelea_iniciada', 'rpg-respuesta',
+                       'rpg-muerte', 'rpg-duelo', 'rpg-sube_nivel')${W}
+       GROUP BY hito ORDER BY players DESC`),
+    safe("r_sessions", `SELECT count() AS sessions,
+             countIf(double1 = 1) AS created,
+             countIf(double2 >= 0) AS first_creature,
+             countIf(double3 >= 0) AS first_duel,
+             countIf(double4 >= 0) AS first_level,
+             avg(double5) AS minutes
+        FROM ${DATASET} WHERE blob2 = 'rpg-sesion'${W}`),
+    safe("r_answers", `SELECT blob3 AS domain, count() AS answers,
+             avg(double1) * 100 AS pct_ok, avg(double2) AS ms
+        FROM ${DATASET} WHERE blob2 = 'rpg-respuesta'${W}
+       GROUP BY domain ORDER BY answers DESC`),
   ]);
   const n = (rows, key = "codes") => (rows[0] && Number(rows[0][key])) || 0;
 
@@ -397,6 +486,35 @@ async function rpgStats(env) {
   };
   out.now = await presenceNow(env);
   out.db = await rpgSql(env);
+  /* [P1#23] The funnel: how many players reach each milestone and what a
+   * session converts into. Milestones count the truncated hash, so the
+   * numbers are people, not events; the session block counts sessions, which
+   * is the only way to see "entered the world and did nothing else". */
+  const uno = (v) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.round(x * 10) / 10 : null;
+  };
+  out.funnel = {
+    milestones: milestones.map((r) => ({
+      hito: String(r.hito || ""),
+      players: Number(r.players) || 0,
+      times: Number(r.times) || 0,
+    })),
+    sessions: {
+      sessions: n(sessions, "sessions"),
+      created: n(sessions, "created"),
+      first_creature: n(sessions, "first_creature"),
+      first_duel: n(sessions, "first_duel"),
+      first_level: n(sessions, "first_level"),
+      minutes: uno(sessions[0] && sessions[0].minutes),
+    },
+    answers: answers.map((r) => ({
+      domain: String(r.domain || "").trim() || "—",
+      answers: Number(r.answers) || 0,
+      pct_ok: uno(r.pct_ok),
+      ms: uno(r.ms),
+    })),
+  };
   return out;
 }
 
@@ -458,6 +576,20 @@ const T = {
   nSaves:    ["guardados", "saves"],
   cLevel:    ["nivel", "level"],
   cPlayers:  ["jugadores", "players"],
+
+  /* ---- the funnel: what players actually reach (P1#23) ---- */
+  gEmbudo:   ["Embudo del juego", "Funnel · what players reach"],
+  rFunnel:   ["Jugadores por hito", "Players per milestone"],
+  rSessions: ["Sesiones", "Sessions"],
+  rAnswers:  ["Respuestas por dominio", "Answers by domain"],
+  hCreated:  ["creó personaje", "created a character"],
+  hCreature: ["primera pelea", "first fight"],
+  hDuel:     ["primer duelo (PvP)", "first duel (PvP)"],
+  hLevel:    ["primer nivel", "first level-up"],
+  cAnswers:  ["respuestas", "answers"],
+  cPct:      ["% acierto", "% correct"],
+  cMs:       ["ms medios", "avg ms"],
+  nMinutes:  ["minutos medios por sesión", "average minutes per session"],
 };
 
 /** ISO code → country name. Intl ships with the runtime: no table needed. */
@@ -479,6 +611,22 @@ function zonaNombre(z, lang) {
   const p = ZONES[String(z)];
   if (!p) return String(z);
   return lang === "en" ? p[1] : p[0];
+}
+
+/* [P1#23] The milestones the game reports, named for a human. The event keeps
+ * its `rpg-` key beside the label: the panel is read by whoever writes the
+ * query next. */
+const HITO = {
+  "rpg-creado": ["creó personaje", "created a character"],
+  "rpg-pelea_iniciada": ["peleó", "fought"],
+  "rpg-respuesta": ["respondió", "answered"],
+  "rpg-muerte": ["murió", "died"],
+  "rpg-duelo": ["dueló (PvP)", "duelled (PvP)"],
+  "rpg-sube_nivel": ["subió de nivel", "levelled up"],
+};
+function hitoNombre(h, lang) {
+  const p = HITO[h];
+  return p ? (lang === "en" ? p[1] : p[0]) : String(h || "");
 }
 
 /** The kingdom's block inside the panel: live, players, averages, by zone. */
@@ -532,6 +680,41 @@ function rpgHtml(r, tr, card, esc, lang) {
     ["1 h", act.h1], ["24 h", act.h24], ["7 d", act.d7], ["30 d", act.d30],
   ].map(([k, v]) => `<b>${esc(ent(v))}</b> ${k}`).join(" · ");
 
+  /* [P1#23] The funnel: the question the plan calls "202 of 206 at level 1".
+   * Each row is players (distinct truncated hashes) that reached that
+   * milestone; the session table is the same thing per session, which is what
+   * separates "nobody came" from "they came and left". */
+  const fun = r.funnel || {};
+  const hitos = fun.milestones || [];
+  const maxH = Math.max(1, ...hitos.map((h) => h.players));
+  const filasHito = hitos.length
+    ? `<table>${hitos.map((h) => `<tr><td>${esc(hitoNombre(h.hito, lang))}
+        <span class="n" style="margin-left:6px">${esc(h.hito)}</span></td>
+        <td><span class="bar" style="width:${Math.round((h.players / maxH) * 100)}%"></span></td>
+        <td class="num">${esc(h.players)}</td><td class="num">${esc(h.times)}</td></tr>`).join("")}</table>`
+    : `<div class="n">${tr("noData")}</div>`;
+
+  const se = fun.sessions || {};
+  const sesionesBase = Math.max(1, Number(se.sessions) || 0);
+  const paso = (etiqueta, v) => `<tr><td>${etiqueta}</td>
+      <td><span class="bar" style="width:${Math.round(((Number(v) || 0) / sesionesBase) * 100)}%"></span></td>
+      <td class="num">${esc(ent(v))}</td></tr>`;
+  const filasSes = Number(se.sessions)
+    ? `<table>${paso(tr("rSessions"), se.sessions)}${paso(tr("hCreated"), se.created)}
+        ${paso(tr("hCreature"), se.first_creature)}${paso(tr("hDuel"), se.first_duel)}
+        ${paso(tr("hLevel"), se.first_level)}</table>`
+    : `<div class="n">${tr("noData")}</div>`;
+
+  const respuestas = fun.answers || [];
+  const filasResp = respuestas.length
+    ? `<table><tr><td>${tr("cZone")}</td><td class="num">${tr("cAnswers")}</td>
+         <td class="num">${tr("cPct")}</td><td class="num">${tr("cMs")}</td></tr>
+       ${respuestas.map((a) => `<tr><td>${esc(zonaNombre(a.domain, lang))}</td>
+        <td class="num">${esc(a.answers)}</td>
+        <td class="num">${esc(uno(a.pct_ok))}</td>
+        <td class="num">${esc(ent(a.ms))}</td></tr>`).join("")}</table>`
+    : `<div class="n">${tr("noData")}</div>`;
+
   return `
   <div class="grupo" style="margin-top:34px">${tr("gReino")}</div>
   <div class="grid">
@@ -547,6 +730,14 @@ function rpgHtml(r, tr, card, esc, lang) {
   </div>
   ${titulo(tr("rDaily"))}${filasDia}
   ${titulo(tr("rCountry"))}${filasPais}
+  ${titulo(tr("gEmbudo"))}
+  <div class="fila">
+    <div>${titulo(tr("rFunnel"))}${filasHito}</div>
+    <div>${titulo(tr("rSessions"))}${filasSes}</div>
+  </div>
+  ${titulo(tr("rAnswers"))}${filasResp}
+  <div class="sub" style="margin-top:6px">${tr("nMinutes")}:
+    <b>${esc(uno(se.minutes))}</b></div>
   <div class="sub" style="margin-top:18px">
     ${tr("gActive")}: ${ventanas}
     · ${tr("last")}: ${esc(db.last_seen || ae.last_seen || tr("noData"))}
@@ -1390,6 +1581,12 @@ export default {
        screen. Fire-and-forget: log it, answer 204, store nothing. */
     if (parts.length === 1 && parts[0] === "err") {
       return registrarError(request, env);
+    }
+
+    /* Playable milestones: {h, ev, d, b} from the game, one point each. Also
+       fire-and-forget, also analytics-only: this is the funnel's raw data. */
+    if (parts.length === 1 && parts[0] === "ev") {
+      return registrarHito(request, env);
     }
 
     // RPG presence: one room per zone, without touching KV

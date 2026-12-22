@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-17 09:42 UTC -->
+<!-- build 2026-12-22 15:47 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -2443,6 +2443,104 @@ async function subirPartida(code, rev, payload, keepalive){
   return { rev:j.rev };
 }
 
+
+// ================= playable milestones (P1#23) =================
+// The funnel is measured, not guessed: one Analytics Engine point each time a
+// player reaches something, plus one summary per session. The identity is
+// sha256(code) truncated to 16 hex — the hash the Worker already writes next
+// to every save — so the funnel and the saves count the same people. The code
+// itself never leaves the browser for these events.
+const EV = {
+  t0: Date.now(),
+  creado: 0, criatura: -1, duelo: -1, nivel: -1,
+  enviada: false,      // the session summary goes once per page load
+  cola: null,          // one send at a time, in order
+  hash: null, cache: null,
+};
+// minutes since the session started, two decimals: enough to read a funnel,
+// small enough to stay a number in the dataset
+function evMinuto(){
+  return Math.round((Date.now() - EV.t0) / 600) / 100;
+}
+function evCodigo(){
+  try{ const s = leerSync(); return (s && s.code) ? s.code : null; }catch(e){ return null; }
+}
+function evHash(code){
+  if(EV.hash && EV.cache === code) return Promise.resolve(EV.hash);
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)).then(buf=>{
+    EV.hash = [...new Uint8Array(buf)].slice(0, 8)
+      .map(b=>b.toString(16).padStart(2, '0')).join('');
+    EV.cache = code;
+    return EV.hash;
+  });
+}
+// one point per milestone, never per frame. Sends are chained so they arrive in
+// the order they happened; any failure is swallowed — a lost milestone cannot
+// cost a player a save or a frame.
+function evEnviar(ev, dobles, etiquetas){
+  try{
+    const code = evCodigo();
+    if(!code) return;                 // no save, no row: an anonymous milestone
+                                      // is noise in every funnel query
+    const cuerpo = { ev: ev, d: (dobles || []).slice(0, 5), b: (etiquetas || []).slice(0, 2) };
+    EV.cola = (EV.cola || Promise.resolve())
+      .then(()=> evHash(code))
+      .then(h=>{
+        cuerpo.h = h;
+        return fetch(RPGBASE + '/ev', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(cuerpo),
+          keepalive: true,
+        });
+      })
+      .catch(()=>{});
+  }catch(e){}
+}
+function evBuild(){
+  try{ return (typeof selloBuild === 'function') ? selloBuild() : ''; }catch(e){ return ''; }
+}
+function evZona(){
+  try{
+    const z = zoneAt(me.pos.x, me.pos.z);
+    return (z && z.id != null) ? String(z.id) : '';
+  }catch(e){ return ''; }
+}
+// ---- the hooks the game calls, one per milestone ----
+function evCreado(){
+  EV.creado = 1;
+  evEnviar('creado', [1], [String(personajeElegido || '')]);
+}
+function evPelea(kind, foe, dom, nPreg){
+  if(kind === 'pvp'){ if(EV.duelo < 0) EV.duelo = evMinuto(); }
+  else if(EV.criatura < 0) EV.criatura = evMinuto();
+  evEnviar('pelea_iniciada', [nPreg || 0, (foe && foe.boss) ? 1 : 0],
+           [kind || '', String(dom || '')]);
+}
+function evRespuesta(pregunta, ok, ms){
+  evEnviar('respuesta', [ok ? 1 : 0, Math.round(ms || 0)],
+           [String((pregunta && pregunta.d) || '')]);
+}
+function evMuerte(){
+  evEnviar('muerte', [G.lvl || 1], [evZona()]);
+}
+function evDuelo(d, res){
+  evEnviar('duelo', [res === 'gana' ? 1 : 0], [(d && d.kind) || 'pvp']);
+}
+function evNivel(lvl){
+  if(EV.nivel < 0) EV.nivel = evMinuto();
+  evEnviar('sube_nivel', [lvl || 0], [evZona()]);
+}
+// the A8 minimum: one row per session, sent when the tab closes
+function evSesion(){
+  if(EV.enviada) return;
+  EV.enviada = true;
+  evEnviar('sesion', [EV.creado, EV.criatura, EV.duelo, EV.nivel, evMinuto()],
+           [evBuild()]);
+}
+addEventListener('pagehide', evSesion);
+addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden') evSesion(); });
+
 // ---------------- travelling state ----------------
 function estadoActual(){
   return {
@@ -2537,6 +2635,7 @@ function asegurarCodigo(){
   const code = codigoNuevo();
   escribirSync({ code, rev: 0, last: 0 });
   mostrarCodigo(code);
+  evCreado();
   return code;
 }
 // everything that changes the game goes through here; input also keeps the
@@ -4432,6 +4531,7 @@ function darExp(n){
     G.hp = Math.round(G.hpMax * Math.max(ratio, .6));
     toast2('subes a nivel ' + lvl + ' — vida máxima ' + G.hpMax);
     guardarPartida();            // a level takes hours: saved the moment it lands
+    evNivel(lvl);
   }
   syncHUD();
 }
@@ -4463,6 +4563,7 @@ function empezarDuelo(kind, foe){
   D = { kind, foe, dom, preguntas, nPreg, necesarias: kind === 'pvp' ? 2 : Math.ceil(nPreg / 2),
         i:0, aciertos:0, fallos:0, foeAciertos:0,
         ronda:0, rondaRes:[], botP: 0.62, locked:false, t: T_PREGUNTA, out:null };
+  evPelea(kind, foe, dom, nPreg);
   duelEl.classList.add('on');
   $('dFoeName').textContent = (kind==='pvp' ? foe.name : (foe && foe.name) || ('GUARDIÁN D'+dom)).toUpperCase();
   $('dKind').textContent = kind==='pvp' ? 'duelo espejo' :
@@ -4496,7 +4597,7 @@ function preguntar(){
     box.appendChild(b);
   });
   $('dRes').textContent = '';
-  D.locked = false; D.t = T_PREGUNTA;
+  D.locked = false; D.t = T_PREGUNTA; D.q0 = Date.now();
   $('dTimer').style.width = '100%';
   if($('dFlee')) $('dFlee').classList.toggle('on', D.kind === 'mob');
 }
@@ -4507,6 +4608,7 @@ function responder(idx){
   const c = D.preguntas[D.i];
   D.mias = D.mias || []; D.mias[D.i] = idx;
   const acierto = idx === c.c;
+  evRespuesta(c, acierto, D.q0 ? Date.now() - D.q0 : 0);
   const botAcierto = Math.random() < D.botP && D.kind==='pvp';
   [...$('dOpts').children].forEach((b,i)=>{
     b.disabled = true;
@@ -4556,6 +4658,7 @@ function agotado(){
   if(!D || D.locked) return;
   D.locked = true;
   [...$('dOpts').children].forEach(b=> b.disabled = true);
+  evRespuesta(D.preguntas[D.i], 0, D.q0 ? Date.now() - D.q0 : T_PREGUNTA * 1000);
   if(D.kind === 'mob'){
     D.fallos++; D.rondaRes[D.i] = 0; herir(DMG.mob);
     $('dRes').innerHTML = '<b>sin respuesta.</b> se acabó el tiempo — pierdes vida.';
@@ -4593,6 +4696,7 @@ let ultimoMob = null;
 function terminar(res){
   if(!D) return;
   const d = D; D = null;
+  if(d.kind === 'pvp') evDuelo(d, res);
   window.__rev = { d, res };
   try{ registrarCombate(window.__rev); }catch(e){}
   if(d.kind === 'mob' && d.foe) ultimoMob = d.foe;
@@ -4690,6 +4794,7 @@ function cancelarCombates(){
 }
 
 function morir(){
+  evMuerte();
   G.dead = true; G.inDuel = false;
   duelEl.classList.remove('on');
   cancelarCombates();   // falling cancels the fight and releases those harassing you
