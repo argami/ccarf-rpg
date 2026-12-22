@@ -447,7 +447,6 @@ async function rpgStats(env) {
     }
   };
   const W = RPG_NOT_EXCLUDED;
-  const [totals, c1h, c24h, c7d, c30d, daily, byCountry, milestones, sessions, answers] = await Promise.all([
   const [totals, c1h, c24h, c7d, c30d, daily, byCountry, milestones, sessions, answers, plataformas] = await Promise.all([
     safe("r_totals", `SELECT count(DISTINCT blob1) AS codes, count() AS eventos,
              min(timestamp) AS first_seen, max(timestamp) AS last_seen

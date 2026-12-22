@@ -688,6 +688,7 @@ const ok = (label) => pass.push(label);
     assert.equal(count(A), 0, 'the last player leaving empties the number');
   }
   ok('discovery: the neighbourhood is the zone, and leaving updates the count');
+}
 
 /* 15. /ev: one Analytics Engine point per playable milestone ----------- */
 /* [P1#23] The game reports what a player actually reaches (`creado`,
@@ -777,7 +778,6 @@ const ok = (label) => pass.push(label);
     const sql = String((init && init.body) || '');
     SQL.push(sql);
     let data = [];
-    if (/countIf\(double1 = 1\)/.test(sql)) {
     if (/countIf\(double1 = 1\)/.test(sql) && /GROUP BY plataforma/.test(sql)) {
       data = [
         { plataforma: 'movil', sessions: 25, created: 8, first_creature: 11, first_duel: 1, first_level: 2, minutes: 4.2 },
