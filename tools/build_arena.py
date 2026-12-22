@@ -108,6 +108,10 @@ def main():
     src = open(HTML + ".bak", encoding="utf-8").read()
     out = src
 
+    # 0) POOL -> generated from the single content source (content/item-bank.json)
+    import item_bank_patch
+    out = item_bank_patch.apply(out)
+
     # 1) MOB_DEF -> generated from the zones
     old_def = re.search(r"const MOB_DEF = \[.*?\];\n", out, re.S).group(0)
     out = out.replace(old_def, "const MOB_DEF = [];\n")

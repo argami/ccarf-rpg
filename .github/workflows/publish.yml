@@ -34,6 +34,14 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check the content source
+        # The item bank is one source (content/item-bank.json -> const POOL). This fails when the
+        # committed page and the bank disagree, i.e. when one of them was edited without the other.
+        # The flashcards master lives in another repository, so that half is skipped here.
+        run: |
+          python tools/test_item_bank.py
+          python tools/check_item_bank.py
+
       - name: Build the game
         run: |
           python tools/build_arena.py

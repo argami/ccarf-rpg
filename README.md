@@ -21,11 +21,22 @@ tools/            the patches that assemble the game, one per topic
   probe.py          Playwright prober: opens the game, runs JS, takes screenshots
   i18n.json         es -> en text table (the Spanish strings are the keys, on purpose)
   landing_template.html   the landing page
+  item_bank.py      the item bank contract: master card -> bank item -> const POOL
+  sync_item_bank.py rewrites content/item-bank.json from the flashcards master
+  check_item_bank.py  drift gate: bank <-> master, bank <-> the built page
+content/          the item bank: one source, generated copies (see content/README.md)
 demo/             the built game, the glb models and the landing assets
 creatures/        creature material: previews, contact sheet and catalogue (dev only)
 assets/           original model packs, only the ones the build uses (dev only)
 DESIGN.md         design notes
 ```
+
+## The question bank
+
+The questions are not in this repo's HTML by hand: `const POOL` is generated on every build from
+`content/item-bank.json`, a projection of the flashcards master (`cards/cards.json` in
+`argami/ccarflashcards`). Change a question there, run `tools/sync_item_bank.py --deck ../ccar-f`,
+rebuild. `tools/check_item_bank.py` fails when the two disagree. Details: `content/README.md`.
 
 ## Build
 
