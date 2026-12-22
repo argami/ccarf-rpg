@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
 """Takes the models out of the HTML and loads them per zone on demand.
 
-- Writes each GLB as a file under demo/models/ — **only if it is missing**.
-  Those files are a committed artifact now: `tools/glb_optimize.py` rewrites
-  them compressed (meshopt + the player clips the game actually plays), which
-  takes Node and a network round trip, and the publish workflow has neither.
-  Regenerating them from the template on every build would silently undo the
-  compression and ship ~14 MB again. Set REBUILD_MODELS=1 to re-extract the raw
-  payloads from the template (that is how a pack upgrade is staged).
+- Writes each GLB as a file under demo/models/.
 - MON_SRC becomes paths, not data URIs.
 - The arena loads a zone's wildlife as you come close and removes it as you
   walk away, so the HTML drops from ~12 MB to a few hundred KB.
@@ -18,7 +12,6 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "demo/models")
-REBUILD = os.environ.get("REBUILD_MODELS") == "1"
 
 NEW_LOADER = r"""
 const MON_PEND = {};
@@ -163,45 +156,25 @@ function gestionarZonas(){
 """
 
 
-def escribir(nombre, raw):
-    """Writes a model unless it is already on disk (see the module docstring:
-    the files are compressed artifacts and a rebuild must not undo that)."""
-    ruta = os.path.join(MODELS, nombre)
-    if not REBUILD and os.path.exists(ruta):
-        return False
-    with open(ruta, "wb") as fh:
-        fh.write(raw)
-    return True
-
-
 def apply(html: str) -> str:
     os.makedirs(MODELS, exist_ok=True)
     out = html
-    escritos, saltados = 0, 0
 
     # 1) player model to a file
     m = re.search(r'const DATA = "data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)";', out)
     if m:
         raw = base64.b64decode(m.group(1))
-        if escribir("player.glb", raw):
-            escritos += 1
-        else:
-            saltados += 1
+        open(os.path.join(MODELS, "player.glb"), "wb").write(raw)
         out = out[:m.start()] + "const DATA = 'models/player.glb';" + out[m.end():]
 
     # 2) monsters to a file
     def repl(mo):
-        nonlocal escritos, saltados
         mid, b64 = mo.group(1), mo.group(2)
-        if escribir(f"{mid}.glb", base64.b64decode(b64)):
-            escritos += 1
-        else:
-            saltados += 1
+        open(os.path.join(MODELS, f"{mid}.glb"), "wb").write(base64.b64decode(b64))
         return "'%s':'models/%s.glb'" % (mid, mid)
 
     out, n = re.subn(r"'([A-Za-z0-9]{8,12})':'data:model/gltf-binary;base64,([A-Za-z0-9+/=]+)'", repl, out)
-    print(f"  models on disk: {escritos} written, {saltados} kept"
-          f" (REBUILD_MODELS=1 to re-extract the raw payloads)")
+    print(f"  models written to file: {n + 1}")
 
     # 3) per-zone plan + on-demand loading
     i = out.index("function planMonstruos(){")

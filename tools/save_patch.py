@@ -11,14 +11,6 @@ you play; idle, the cadence stretches to five minutes. A write that cannot go
 up waits in a localStorage outbox and goes up on the next boot or when the
 network returns. `pagehide` still forces one last keepalive write so closing
 the tab does not lose the current spot.
-
-The payload is versioned (`v`) and carries per-domain answer counters
-(`dominio: {'1': {ok, ko}, …}`). `migrar(payload)` runs a version chain on
-restore, so a save written by an older build comes forward without losing
-anything; adding a field means adding a step to `MIGRACIONES` and raising
-`V_SAVE`, never touching a published step. The beaten ledger (`vencidos[]`)
-is capped at `TOPE_VENCIDOS` because it rides in every save, and the misses
-notebook (`fallos[]`, [P1#28]) is capped at `TOPE_FALLOS` for the same reason.
 """
 
 CSS = """  /* ---------- portal: player code ---------- */
@@ -151,111 +143,10 @@ async function subirPartida(code, rev, payload, keepalive){
   return { rev:j.rev };
 }
 
-// ---------------- payload v2: counters and versioned migration ----------------
-// The payload travels versioned so one written by an older build can be brought
-// forward on restore. MIGRACIONES[n] upgrades v:n to v:(n+1); a new field means
-// a new step plus V_SAVE++, never an edit to a step already published.
-const V_SAVE = 3;
-const TOPE_VENCIDOS = 30;      // the beaten ledger rides in every save: cap it
-const CTR_DOMS = ['1', '2', '3', '4', '5'];
-
-let contadorDominios = null;   // { '1':{ok,ko}, … }: answers counted by domain
-let vencidosSesion = null;     // beaten keys, oldest first, capped
-
-function cuentaBien(n){
-  n = Number(n);
-  return (isFinite(n) && n > 0) ? Math.floor(n) : 0;
-}
-// Always the five domains, always {ok,ko} numbers: the progress panel reads
-// this shape and a payload coming from the wild is not trusted to have it.
-function normalizarDominios(src){
-  const out = {};
-  CTR_DOMS.forEach(d=>{
-    const c = (src && typeof src === 'object') ? src[d] : null;
-    out[d] = { ok: cuentaBien(c && c.ok), ko: cuentaBien(c && c.ko) };
-  });
-  return out;
-}
-function dominiosActuales(){
-  if(!contadorDominios) contadorDominios = normalizarDominios(null);
-  return contadorDominios;
-}
-// One answer, counted by the domain of the question. Running out of time counts
-// as a ko: the duel already charges life for it, so accuracy has to see it too.
-function anotarRespuesta(dominio, ok){
-  const d = String(dominio == null ? '' : dominio);
-  if(CTR_DOMS.indexOf(d) < 0) return;
-  const c = dominiosActuales()[d];
-  if(ok) c.ok++; else c.ko++;
-  marcarSucio();
-}
-
-// Oldest first, no duplicates, never longer than TOPE_VENCIDOS: trimming the
-// oldest is what keeps the payload bounded while the newest kills stay.
-function recortarVencidos(lista){
-  const vistas = [], out = [];
-  (Array.isArray(lista) ? lista : []).forEach(k=>{
-    if(typeof k !== 'string' || !k || vistas.indexOf(k) >= 0) return;
-    vistas.push(k); out.push(k);
-  });
-  return out.length > TOPE_VENCIDOS ? out.slice(-TOPE_VENCIDOS) : out;
-}
-// The live marks come from the creatures themselves; the list is kept between
-// calls so its order is the order of the kills, not the order of the spawns.
-function listaVencidos(){
-  if(!vencidosSesion) vencidosSesion = [];
-  (typeof mobs !== 'undefined' ? mobs : []).forEach(m=>{
-    if(!m || !m.beaten || !m.clave) return;
-    if(vencidosSesion.indexOf(m.clave) >= 0) return;
-    vencidosSesion.push(m.clave);
-  });
-  vencidosSesion = recortarVencidos(vencidosSesion);
-  return vencidosSesion.slice();
-}
-
-const MIGRACIONES = {
-  // v1 -> v2: per-domain counters ([P1#26]) and a bounded beaten ledger
-  // ([P1#59]). A v1 save never knew which domains were answered, so the
-  // counters start at zero; nothing else is dropped.
-  1: function(st){
-    st.dominio = normalizarDominios(st.dominio);
-    st.vencidos = recortarVencidos(st.vencidos);
-    st.v = 2;
-    return st;
-  },
-  // v2 -> v3: the misses notebook ([P1#28]). An older save simply has no
-  // misses recorded; the notebook arrives with the first fight after the load
-  // and rides the payload from then on, bounded by TOPE_FALLOS.
-  2: function(st){
-    st.fallos = recortarFallos(st.fallos);
-    st.v = 3;
-    return st;
-  }
-};
-function migrar(payload){
-  const orig = (payload && typeof payload === 'object') ? payload : {};
-  const st = {};
-  Object.keys(orig).forEach(k=>{ st[k] = orig[k]; });   // the caller's payload is not mutated
-  let v = Number(st.v);
-  if(!isFinite(v) || v < 1) v = 1;      // a payload with no `v` is the oldest one we ever wrote
-  while(v < V_SAVE){
-    const paso = MIGRACIONES[v];
-    if(!paso) break;                    // no step for this version: keep the data, do not guess
-    const hecho = paso(st);
-    if(hecho && hecho !== st){
-      Object.keys(hecho).forEach(k=>{ st[k] = hecho[k]; });
-    }
-    const sube = Number(st.v);
-    v = (sube > v) ? sube : v + 1;
-  }
-  if(Number(st.v) !== v) st.v = v;
-  return st;
-}
-
 // ---------------- travelling state ----------------
 function estadoActual(){
   return {
-    v: V_SAVE, ts: Date.now(),
+    v: 1, ts: Date.now(),
     nombre: me.nombre || 'errante',
     personaje: personajeElegido,
     altura: alturaElegida,
@@ -264,13 +155,8 @@ function estadoActual(){
     rumbo: Math.round(me.heading*1000)/1000,
     hp: Math.round(G.hp), exp: G.exp, lvl: G.lvl, coins: G.coins,
     // creatures are identified by instance key (zone:slot), never by name:
-    // names repeat across zones, a name mark would beat out the homonyms too.
-    // Bounded: the list rides in every save ([P1#59]).
-    vencidos: listaVencidos(),
-    // answers counted by the domain of the question ([P1#26])
-    dominio: normalizarDominios(contadorDominios),
-    // the misses notebook ([P1#28]): bounded, normalised, keyed by question
-    fallos: fallosParaGuardar()
+    // names repeat across zones, a name mark would beat out the homonyms too
+    vencidos: (typeof mobs !== 'undefined' ? mobs : []).filter(m=>m.beaten && m.clave).map(m=>m.clave)
   };
 }
 
@@ -424,20 +310,9 @@ async function entrarConCodigo(texto){
 
 // ---------------- boot ----------------
 function aplicarPartida(st){
-  // an old payload comes forward here, once, before anything reads it; the
-  // migrated shape is what the next write puts back on the server, so the
-  // migration itself is worth a write (it happens once per old save)
-  const versionPrevia = Number(st && st.v) || 1;
-  st = migrar(st);
-  contadorDominios = normalizarDominios(st.dominio);
-  vencidosSesion = recortarVencidos(st.vencidos);
-  // [P1#28] the notebook merges what the server keeps with this browser's
-  // mirror, so a save written by another device never loses a local miss
-  cargarFallos(st.fallos);
-  if(versionPrevia < V_SAVE) marcarSucio();
   // what the server just gave us is already there: an identical first save
   // must not be written back (hashEnviado starts with the loaded payload)
-  try{ hashEnviado = firmaDe(st); }catch(e){}
+  try{ hashEnviado = firmaDe(st || {}); }catch(e){}
   if(st.personaje && PERSONAJES.some(p=>p.id === st.personaje)) personajeElegido = st.personaje;
   if(st.altura) alturaElegida = st.altura;
   if(st.zona) zonaElegida = st.zona;
@@ -464,7 +339,7 @@ function aplicarPartida(st){
   }
   // the marks ride the lazy loads for a bounded window; a key only matches its
   // own creature, so zones that never load inside it are simply ignored
-  const claves = vencidosSesion.slice();
+  const claves = Array.isArray(st.vencidos) ? st.vencidos : [];
   if(claves.length){
     let intentos = 0;
     const reloj = setInterval(()=>{
@@ -509,31 +384,12 @@ GATE_WIRING = """
     document.getElementById('chargen').classList.remove('off');
   };
 })();
-// [P1#26] a PvP round is an answer too, and the mirror duel has its own
-// responder (pvp_patch): wrap it so the counters see every question, whoever
-// asks it. A function declaration is already initialised here, so the wrap is
-// in place before the first duel.
-try {
-  const respPvp = pvpResponder;
-  pvpResponder = function(idx){
-    try {
-      const c = (pvp && pvp.preguntas) ? pvp.preguntas[pvp.r] : null;
-      if(c && !pvp.locked) anotarRespuesta(c.d, idx === c.c);
-    } catch(e) {}
-    return respPvp(idx);
-  };
-} catch(e) {}
 iniciarSesion();
 // test hook: the arm reads the save state and the outbox (no live handles)
 window.__save = {
   estado: ()=>({ sucio, guardando, ultimoEnvio, actividad, online: navigator.onLine }),
   outbox: ()=>outboxLeer(),
   firma: ()=>(typeof me !== 'undefined' && jugando) ? firmaDe(estadoActual()) : null,
-  payload: ()=>estadoActual(),
-  dominio: ()=>normalizarDominios(contadorDominios),
-  vencidos: ()=>listaVencidos(),
-  migrar: (p)=>migrar(p),
-  guardar: (keepalive)=>guardarPartida(!!keepalive),
   stage: (payload)=>outboxPoner(payload),
   enviar: ()=>enviarOutbox()
 };
@@ -647,22 +503,5 @@ function asegurarCodigo(){
   syncHUD();
 }
 try{ if(window.__dbg) window.__dbg.darExp = darExp; }catch(e){}""", "guardado al subir de nivel")
-
-    # an answer counts in the domain of its question ([P1#26])
-    swap("  const acierto = idx === c.c;\n",
-         "  const acierto = idx === c.c;\n"
-         "  anotarRespuesta(c.d, acierto);   // [P1#26] the answer counts in its domain\n",
-         "per-domain counter")
-
-    # running out of time is a miss in that same domain: the duel charges it
-    swap("""function agotado(){
-  if(!D || D.locked) return;
-  D.locked = true;""",
-         """function agotado(){
-  if(!D || D.locked) return;
-  D.locked = true;
-  const cSinTiempo = D.preguntas[D.i];
-  if(cSinTiempo) anotarRespuesta(cSinTiempo.d, false);   // [P1#26] no answer is a ko""",
-         "counter on timeout")
 
     return out

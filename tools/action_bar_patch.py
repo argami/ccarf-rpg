@@ -30,10 +30,7 @@ CSS = r"""
 }
 #log.off{ display:none }
 #log .ln{
-  display:block; opacity:.8;
-  /* legibility without a plate: a tight dark halo plus a wide one, so the line reads
-     over savanna sand and over snow (the log carries no background until you hover it) */
-  text-shadow:0 1px 2px rgba(0,0,0,.98), 0 0 5px rgba(0,0,0,.92), 0 0 12px rgba(0,0,0,.66);
+  display:block; opacity:.8; text-shadow:0 1px 3px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.7);
   transition:opacity .18s ease
 }
 #log:hover .ln{ opacity:1; text-shadow:none }

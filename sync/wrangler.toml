@@ -40,11 +40,6 @@ dataset = "ccarf_rpg_sync"
 # the Analytics Engine SQL API with it.
 CF_ACCOUNT = "f175941fbba4019838a2d55db28298e6"
 
-# Where a self-sent recovery link points (POST /p/<code>/send builds it). A var
-# so a preview deploy can send links to itself; the worker falls back to this
-# same URL when it is missing.
-SITE_URL = "https://argami.github.io/ccarf-rpg/game.html"
-
 # The panel key and the read-only analytics token are Worker secrets, never in
 # this file:
 #   npx wrangler secret put STATS_KEY

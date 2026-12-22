@@ -263,6 +263,7 @@ function registrarError(request, env) {
  *   creado          (nothing else needed)
  *   sesion          d1 created, d2/d3/d4 minutes of the first creature,
  *                   first duel and first level (-1 = never), d5 minutes played
+ *                   b2 'movil'|'escritorio' (P1#30: the device of the session)
  *
  * One point per milestone, never per frame: the client sends when the thing
  * happens. Nothing is stored — the dataset is the whole warehouse and the
@@ -447,6 +448,7 @@ async function rpgStats(env) {
   };
   const W = RPG_NOT_EXCLUDED;
   const [totals, c1h, c24h, c7d, c30d, daily, byCountry, milestones, sessions, answers] = await Promise.all([
+  const [totals, c1h, c24h, c7d, c30d, daily, byCountry, milestones, sessions, answers, plataformas] = await Promise.all([
     safe("r_totals", `SELECT count(DISTINCT blob1) AS codes, count() AS eventos,
              min(timestamp) AS first_seen, max(timestamp) AS last_seen
         FROM ${DATASET} WHERE 1=1${W}`),
@@ -486,6 +488,19 @@ async function rpgStats(env) {
              avg(double1) * 100 AS pct_ok, avg(double2) AS ms
         FROM ${DATASET} WHERE blob2 = 'rpg-respuesta'${W}
        GROUP BY domain ORDER BY answers DESC`),
+    /* [P1#30] The half of the audience the keyboard left out. blob4 of the
+       session row is the device ('movil'|'escritorio', empty for rows written
+       before this card); the same double1..double5 the session summary already
+       carries answer "how many of them ever open a fight". Nothing new is
+       stored: this is a GROUP BY over the one row per session. */
+    safe("r_platform", `SELECT blob4 AS plataforma, count() AS sessions,
+             countIf(double1 = 1) AS created,
+             countIf(double2 >= 0) AS first_creature,
+             countIf(double3 >= 0) AS first_duel,
+             countIf(double4 >= 0) AS first_level,
+             avg(double5) AS minutes
+        FROM ${DATASET} WHERE blob2 = 'rpg-sesion'${W}
+       GROUP BY plataforma ORDER BY sessions DESC`),
   ]);
   const n = (rows, key = "codes") => (rows[0] && Number(rows[0][key])) || 0;
 
@@ -530,6 +545,18 @@ async function rpgStats(env) {
       answers: Number(r.answers) || 0,
       pct_ok: uno(r.pct_ok),
       ms: uno(r.ms),
+    })),
+    /* [P1#30] per device: sessions, how many of them got as far as a fight, and
+       how long they lasted. Rows written before the card have an empty label:
+       they are kept as their own group and named where the panel reads it. */
+    platforms: plataformas.map((r) => ({
+      platform: String(r.plataforma || "").trim(),
+      sessions: n([r], "sessions"),
+      created: n([r], "created"),
+      first_creature: n([r], "first_creature"),
+      first_duel: n([r], "first_duel"),
+      first_level: n([r], "first_level"),
+      minutes: uno(r.minutes),
     })),
   };
   return out;
@@ -607,6 +634,14 @@ const T = {
   cPct:      ["% acierto", "% correct"],
   cMs:       ["ms medios", "avg ms"],
   nMinutes:  ["minutos medios por sesión", "average minutes per session"],
+
+  /* ---- mobile support (P1#30): who arrives on a phone ---- */
+  rPlatform: ["Por dispositivo", "By device"],
+  pDevice:   ["dispositivo", "device"],
+  pShare:    ["% del total", "% of total"],
+  pMovil:    ["móvil / tableta", "phone / tablet"],
+  pDesktop:  ["escritorio", "desktop"],
+  pNoDevice: ["sin dato (antes del cambio)", "no label (before the change)"],
 };
 
 /** ISO code → country name. Intl ships with the runtime: no table needed. */
@@ -732,6 +767,27 @@ function rpgHtml(r, tr, card, esc, lang) {
         <td class="num">${esc(ent(a.ms))}</td></tr>`).join("")}</table>`
     : `<div class="n">${tr("noData")}</div>`;
 
+  /* [P1#30] Mobile vs desktop: the question this card had to make answerable is
+     "how much of the audience arrives on a phone and never gets to fight", so
+     the row shows the session count, the share of the total, and how many of
+     those sessions reached a fight. */
+  const plats = fun.platforms || [];
+  const sesionesTodas = Math.max(1, plats.reduce((s, p) => s + (Number(p.sessions) || 0), 0));
+  const platoNombre = (p) => {
+    const k = String(p.platform || "").trim();
+    if (k === "movil") return tr("pMovil");
+    if (k === "escritorio") return tr("pDesktop");
+    return tr("pNoDevice");
+  };
+  const filasPlat = plats.length
+    ? `<table><tr><td>${tr("pDevice")}</td><td class="num">${tr("rSessions")}</td>
+         <td class="num">${tr("pShare")}</td><td class="num">${tr("hCreature")}</td></tr>
+       ${plats.map((p) => `<tr><td>${esc(platoNombre(p))}</td>
+        <td class="num">${esc(ent(p.sessions))}</td>
+        <td class="num">${esc(uno(((Number(p.sessions) || 0) / sesionesTodas) * 100))} %</td>
+        <td class="num">${esc(ent(p.first_creature))}</td></tr>`).join("")}</table>`
+    : `<div class="n">${tr("noData")}</div>`;
+
   return `
   <div class="grupo" style="margin-top:34px">${tr("gReino")}</div>
   <div class="grid">
@@ -753,6 +809,10 @@ function rpgHtml(r, tr, card, esc, lang) {
     <div>${titulo(tr("rSessions"))}${filasSes}</div>
   </div>
   ${titulo(tr("rAnswers"))}${filasResp}
+  <div class="fila">
+    <div>${titulo(tr("rPlatform"))}${filasPlat}</div>
+    <div>${titulo(tr("rAnswers"))}${filasResp}</div>
+  </div>
   <div class="sub" style="margin-top:6px">${tr("nMinutes")}:
     <b>${esc(uno(se.minutes))}</b></div>
   <div class="sub" style="margin-top:18px">

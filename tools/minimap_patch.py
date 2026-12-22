@@ -30,15 +30,8 @@ CSS_NUEVO = """  #mini{position:fixed;right:18px;top:16px;width:186px;height:186
   #mmLeyenda i{width:7px;height:7px;border-radius:50%;display:inline-block;
         box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   #mmLeyenda b{font-weight:400;opacity:.55;font-size:8px}
-  /* the hint under the map rides on the same dark plate as the zone badge: as bare text
-     over the bright map it measured 1.06:1 (WCAG AA wants 4.5), and the plate is what
-     makes it readable on savanna and on snow alike */
-  #mini .mmpie{position:absolute;left:50%;transform:translateX(-50%);bottom:42px;
-        font-size:9px;letter-spacing:.1em;white-space:nowrap;color:#f4ecd6;
-        background:rgba(12,10,8,.84);border:1px solid rgba(255,255,255,.20);
-        border-radius:999px;padding:2px 9px;pointer-events:none;z-index:3;
-        text-shadow:0 1px 3px rgba(0,0,0,.95);box-shadow:0 2px 10px rgba(0,0,0,.5)}
-  #mini .mmpie:empty{display:none}   /* no hint in the small panel: no empty pill either */
+  #mini .mmpie{position:absolute;left:0;right:0;bottom:42px;text-align:center;font-size:9px;
+        letter-spacing:.1em;color:#cfd8c8;text-shadow:0 1px 3px #000;pointer-events:none;z-index:3}
   .dot{position:absolute;width:6px;height:6px;border-radius:3px;display:none}"""
 
 JS_VIEJO_INI = "// ---------------- HUD labels and minimap"
@@ -90,22 +83,6 @@ function mmMedir(){
   if(typeof mmLeyendaPos === 'function') mmLeyendaPos();
 }
 
-/* --- domain marks: a shape per domain, so the colour is not the only cue --- */
-const GLIFO_DOM = [
-  '4.2,0.6 8.4,7.6 0,7.6',                                            // triangle
-  '0.6,0.6 7.8,0.6 7.8,7.8 0.6,7.8',                                  // square
-  '4.2,0 8.4,4.2 4.2,8.4 0,4.2',                                      // diamond
-  '4.2,0 5.4,3 8.4,3.2 6.1,5.2 6.8,8.2 4.2,6.6 1.6,8.2 2.3,5.2 0,3.2 3,3', // star
-  '0,2.4 2.4,0 6,0 8.4,2.4 8.4,6 6,8.4 2.4,8.4 0,6'                   // octagon
-];
-function glifoDom(i, color, tam){
-  const t = tam || 10;
-  return '<svg width="' + t + '" height="' + t + '" viewBox="-0.4 -0.4 9.2 9.2" aria-hidden="true" ' +
-         'style="flex:0 0 auto;display:block"><polygon points="' + GLIFO_DOM[i % GLIFO_DOM.length] +
-         '" fill="' + (color || '#f4ecd6') + '" stroke="rgba(0,0,0,.55)" stroke-width="1"/></svg>';
-}
-try { window.__glifoDom = glifoDom; } catch(e) {}
-
 /* --- cheap noise (value + fBm): so borders are not circles --- */
 function mmHash(ix, iz){
   let h = (ix | 0) * 374761393 + (iz | 0) * 668265263;
@@ -149,22 +126,6 @@ const MM_ZONAS = (typeof ZONES !== 'undefined' ? ZONES : []).map(z=>({
   g1: mmHex((z.ground && z.ground[1]) || z.accent || '#95ae65'),
 }));
 const MM_TIERRA = MM_ZONAS.map(z=>[z.g0, z.g1]);
-
-/* --- one hatch per domain, baked into the map: the regions still read in greyscale --- */
-const MM_MARCA = .26;                                 // how hard the hatch bites (+-13 %)
-function mmMarca(i, x, z){
-  const a = x * .58 + z * .42, b = z * .58 - x * .42;  // rotated axes: no screen-aligned grid
-  // wavelengths of roughly 14-22 m (2*pi/(0.58*0.5) = 21.7 m): ~10-15 px on the small panel
-  // and ~7-11 px at full view, so the hatch survives the downscale instead of turning into
-  // grey noise; the axes are rotated so the pattern never lines up with the screen grid
-  switch(i % 5){
-    case 0:  return Math.max(0, Math.cos(a * .60) * Math.cos(b * .60));  // dots
-    case 1:  return .5 + .5 * Math.sin(a * .50);                         // stripes /
-    case 2:  return .5 + .5 * Math.cos(a * .50) * Math.cos(b * .50);     // cross-hatch
-    case 3:  return .5 + .5 * Math.sin(b * .55);                         // stripes \
-    default: return .5 + .5 * Math.sin((a + Math.abs(b)) * .45);         // chevrons
-  }
-}
 
 /* --- map baking: 16 bands so the game does not freeze --- */
 function mmHornear(){
@@ -215,10 +176,6 @@ function mmHornear(){
             const cc = c1 + (c0 - c1) * mz;
             if(k === 0) wr = cc; else if(k === 1) wg = cc; else wb = cc;
           }
-          // the domain hatch rides on its own tint, blended so the border keeps its gradient
-          const marca = mmMarca(dz2[0], wx, wz) * mz + mmMarca(dz2[1], wx, wz) * (1 - mz);
-          const tono = 1 + (marca - .5) * MM_MARCA;
-          wr *= tono; wg *= tono; wb *= tono;
           wt = .92;
         }
         // texture: fine grain and medium blotches, like map paper
@@ -517,10 +474,10 @@ function mmDibujar(){
     g.restore();
   }
 
-  // compass rose and scale (the N clears the zone plate that sits over the map top)
+  // compass rose and scale
   g.fillStyle = 'rgba(240,236,220,.92)'; g.font = 'bold 11px monospace';
-  g.textAlign = 'center'; g.fillText('N', W / 2, 30);
-  g.beginPath(); g.moveTo(W/2, 34); g.lineTo(W/2, 44); g.strokeStyle = 'rgba(240,236,220,.55)';
+  g.textAlign = 'center'; g.fillText('N', W / 2, 17);
+  g.beginPath(); g.moveTo(W/2, 21); g.lineTo(W/2, 31); g.strokeStyle = 'rgba(240,236,220,.55)';
   g.lineWidth = 1; g.stroke();
   if(W >= 300){                     // the scale bar does not fit in the small panel
     const esc = mmEscalaBonita(), ancho = esc * mm.esc;
@@ -600,13 +557,10 @@ function mmLeyendaMarca(){
     txt = '<i style="background:#ffd479;border-radius:2px"></i><span>' + nom + '</span>';
   } else {
     const i = mm.hoverZona;
-    // the domain index doubles as the ZONES index (ZONES runs D1..D5 in order), so the same
-    // number drives the glyph, the hatch and the name; pintarZona derives it from the 'D<n>' label
     if(typeof i === 'number' && i >= 0 && ZONES[i]){
       const z = ZONES[i];
       clave = 'zona' + i;
-      // the glyph rides with the name: shape plus label, not only the biome colour
-      txt = glifoDom(i, (z.ground && z.ground[1]) || z.accent || '#888', 9) +
+      txt = '<i style="background:' + ((z.ground && z.ground[1]) || z.accent || '#888') + '"></i>' +
             '<span>' + (z.dom || '') + '</span>';
     }
   }

@@ -52,8 +52,6 @@ jobs:
           test -s site/vendor/three/three.module.js
           test -s site/vendor/three/addons/loaders/GLTFLoader.js
           test -s site/vendor/three/addons/utils/SkeletonUtils.js
-          # the models are meshopt-compressed: without the decoder nothing loads
-          test -s site/vendor/three/addons/libs/meshopt_decoder.module.js
           ! grep -q unpkg.com site/game.html
 
       - name: Fetch gh-pages

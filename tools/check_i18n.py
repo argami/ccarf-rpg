@@ -36,7 +36,6 @@ ALLOW = {
     'inglés': 'language switch label: the name of the language itself',
     'en': 'language switch label: the name of the language itself',
     'es': 'language switch label: the name of the language itself',
-    'https://mi-canal': 'example URL in a placeholder: an address is not copy',
 }
 
 # same word in Spanish and English: surviving the translation is not a leftover
@@ -44,15 +43,12 @@ SHARED = {
     'no', 'No', 'rival', 'plaza', 'Kingdom', 'Anthropic', 'WebGL', 'ERROR',
     'CCAR', 'flashcards', 'claudes', 'claude', 'AVATAR', 'Avatar', 'avatar',
     'hardware', 'Shift', 'Esc', 'zoom', 'pvp',
-    # protocol tokens and class names that live next to render sinks but are
-    # never painted: the socket's verbs and the HUD line's CSS state
-    'retoNo', 'vacio',
     # proper nouns the game keeps
     'Chrome', 'Edge', 'remoto',
     # brand and technology names identical in both views
     'Safari', 'JavaScript', 'javascript',
     # acronyms and words identical in Spanish and English (startup-gate copy)
-    'RPG', 'arena', 'virtual', 'QR',
+    'RPG', 'arena', 'virtual',
     # identity-valued keys (dict translates them to themselves)
     'RIVAL', 'EXP',
     # state names of the duel/selection logic, never rendered as copy

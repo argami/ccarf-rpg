@@ -27,14 +27,6 @@ assets/           original model packs, only the ones the build uses (dev only)
 DESIGN.md         design notes
 ```
 
-## Gameplay, and the cheat path we accept
-
-Everything the game asks ships with the page: the 301 questions with their correct answers (`const
-POOL`, ~56 % of the HTML) and the save the player uploads. For a study game that is a design choice,
-not a defect — devtools can read an answer and force a PvP round, and nobody is ranked against anybody.
-The decision, its measurements and the recipe to close it if PvP ever carries a prize:
-[`docs/20261222/p1-29-cheat-path.md`](docs/20261222/p1-29-cheat-path.md).
-
 ## Build
 
 ```bash
