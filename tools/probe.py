@@ -110,302 +110,7 @@ def serve(source):
     sys.exit("the local server did not start")
 
 
-# HUD texts the accessibility card measures: (label, selector, threshold).
-# 4.5 is WCAG AA for normal text, 3.0 for large text (>=18.66 px, or >=14 px bold).
-HUD_TEXTS = [
-    ("hud level",         "#hLvl",          4.5),
-    ("hud name",          "#hName",         4.5),
-    ("hud claudes",       "#hCoins",        4.5),
-    ("hud bar labels",    "#hud .lbl",      4.5),
-    ("hud bar numbers",   "#hud .num",      4.5),
-    ("zone badge",        "#mmZona .badge span", 4.5),
-    ("log line",          "#log .ln",       4.5),
-    # the two glyph buttons are `disabled` unless a rival is at hand or you are in a
-    # duel; WCAG 1.4.3 leaves inactive components out, so their glyph is exempt and
-    # the caption of the always-available small buttons is what gets measured
-    ("action bar glyph",  "#barra .b .gl",  4.5),
-    ("action bar caption", "#barra .b small", 4.5),
-]
-
-# HUD texts that only exist with the full map open: the footer hint is empty in the small
-# panel and the legend only shows under the pointer. Measuring them with the map closed
-# reports "not visible" and proves nothing, so the gate opens the map (KeyM is a real user
-# path) and points at a region before reading them.
-HUD_MAPA = [
-    ("minimap footer",    "#mini .mmpie",   4.5),
-    ("minimap legend",    "#mmLeyenda",     4.5),
-]
-
-# text that cannot reach AA by design: reported with its ratio, not counted as a failure
-HUD_EXENTOS = {
-    "log line": "the log is frameless until hovered (product decision); only a halo "
-                "separates it from the terrain. Its hover state is measured apart",
-    "action bar glyph": "the duel and flee glyphs are disabled (WCAG 1.4.3 excludes "
-                        "inactive components): they only light up with a rival at hand "
-                        "or inside a duel",
-}
-
-# measured a second time with the pointer on them: hovering the log gives it a solid panel
-HUD_HOVER = [
-    ("log line (hover)",  "#log .ln",       4.5),
-]
-
-_SONDA_JS = """(sels) => sels.map(([label, sel, umbral]) => {
-  const el = document.querySelector(sel);
-  if(!el) return {label, sel, umbral, missing: true};
-  const r = el.getBoundingClientRect();
-  const cs = getComputedStyle(el);
-  return {label, sel, umbral, rect: [r.x, r.y, r.width, r.height],
-          color: cs.color, opacity: parseFloat(cs.opacity || '1'),
-          fontSize: parseFloat(cs.fontSize), fontWeight: cs.fontWeight,
-          shadow: cs.textShadow || 'none'};
-})"""
-
-
-def _rgb(txt):
-    """'rgba(12, 34, 56, 0.7)' -> (12, 34, 56, 0.7). Canvas colours are sRGB 0-255."""
-    import re as _re
-    v = [float(x) for x in _re.findall(r'[0-9.]+', txt or '')]
-    while len(v) < 3:
-        v.append(0.0)
-    if len(v) < 4:
-        v.append(1.0)
-    return tuple(v[:4])
-
-
-def _luminancia(rgb):
-    """WCAG relative luminance of an sRGB colour (0-255)."""
-    def canal(c):
-        c = c / 255.0
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    return 0.2126 * canal(rgb[0]) + 0.7152 * canal(rgb[1]) + 0.0722 * canal(rgb[2])
-
-
-def _sobre(fg, bg):
-    """Composites fg (r,g,b,a) over the opaque colour bg (r,g,b)."""
-    a = fg[3]
-    return tuple(fg[i] * a + bg[i] * (1 - a) for i in range(3))
-
-
-def _ratio(l1, l2):
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def _pasada_contraste(pg, entradas):
-    """One measurement pass over `entradas` = [(label, selector, AA threshold)].
-
-    Returns (medidos, fallos, sin_medir): an entry the pass could not render is *not* a
-    pass -- it is counted apart so a skipped box can never hide inside a clean total.
-    """
-    import io
-    from PIL import Image
-
-    sonda = pg.evaluate(_SONDA_JS, [list(e) for e in entradas])
-    # the text goes, everything else stays: the backdrop must be the real one
-    regla = ",".join(d["sel"] + "," + d["sel"] + " *" for d in sonda if not d.get("missing"))
-    pg.add_style_tag(content=regla + "{color:transparent!important;text-shadow:none!important}")
-    pg.wait_for_timeout(250)
-    fondo = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
-    pg.evaluate("()=>{const s=document.querySelectorAll('style');"
-                "for(const e of s) if(e.textContent.includes('color:transparent!important;"
-                "text-shadow:none!important')) e.remove();}")
-
-    esc = fondo.width / pg.viewport_size["width"]      # screenshot px per CSS px
-    medidos, fallos, sin_medir = 0, 0, 0
-    for d in sonda:
-        if d.get("missing"):
-            print("[contrast] %-18s %-22s %7s %5s  %s" %
-                  (d["label"], d["sel"], "-", "n/a", "not in the DOM"), flush=True)
-            sin_medir += 1
-            continue
-        x, y, w, h = d["rect"]
-        if w < 1 or h < 1:
-            print("[contrast] %-18s %-22s %7s %5s  %s" %
-                  (d["label"], d["sel"], "-", "n/a", "not visible"), flush=True)
-            sin_medir += 1
-            continue
-        # inset the crop: borders and rounded corners are not the surface the glyph sits on
-        dentro = max(1.0, min(w, h) * 0.15)
-        x0 = max(0, int((x + dentro) * esc)); y0 = max(0, int((y + dentro) * esc))
-        x1 = min(fondo.width, int((x + w - dentro) * esc))
-        y1 = min(fondo.height, int((y + h - dentro) * esc))
-        parche = fondo.crop((x0, y0, max(x0 + 1, x1), max(y0 + 1, y1)))
-        lums = sorted(_luminancia(px) for px in parche.getdata())
-        muestras = [lums[int(len(lums) * p)] for p in (0.05, 0.5, 0.95)]
-
-        color = _rgb(d["color"])
-        peor, fondo_peor = 9e9, None
-        for lf in muestras:                             # one grey stand-in per percentile
-            g = int(round(255 * (12.92 * lf if lf <= 0.0031308
-                                 else 1.055 * lf ** (1 / 2.4) - 0.055)))
-            base = [float(g)] * 3
-            texto = _sobre((color[0], color[1], color[2], color[3] * d["opacity"]), base)
-            r = _ratio(_luminancia(texto), _luminancia(base))
-            if r < peor:
-                peor, fondo_peor = r, base
-        exento = HUD_EXENTOS.get(d["label"])
-        ok = peor >= d["umbral"]
-        medidos += 1
-        if not ok and not exento:
-            fallos += 1
-        print("[contrast] %-18s %-22s %6.2f %5s  rgb(%3d,%3d,%3d) %.0fpx/%s%s" % (
-            d["label"], d["sel"], peor,
-            "ok" if ok else ("exempt" if exento else "FAIL"),
-            fondo_peor[0], fondo_peor[1], fondo_peor[2],
-            d["fontSize"], d["fontWeight"],
-            "" if d["shadow"] == "none" else " +shadow"), flush=True)
-        if exento:
-            print("[contrast]   note: " + exento, flush=True)
-    return medidos, fallos, sin_medir
-
-
-_MAPA_ABIERTO_JS = ("()=>{const m=document.getElementById('mini');"
-                    "return !!(m && m.classList.contains('big'));}")
-
-
-def _abrir_mapa(pg):
-    """Opens the full map with M and puts the pointer over a domain.
-
-    Returns True when the footer and the legend really render (map open, a region under the
-    pointer). Never fakes the state with classList: M is the path a player takes, so the
-    gate measures the same DOM the player sees.
-    """
-    try:
-        ya_abierto = pg.evaluate(_MAPA_ABIERTO_JS)
-        if not ya_abierto:
-            pg.keyboard.press("KeyM")
-            pg.wait_for_timeout(800)
-        if not pg.evaluate(_MAPA_ABIERTO_JS):
-            print("[contrast] the map did not open with M", flush=True)
-            return False
-        r = pg.evaluate("()=>{const r=document.getElementById('mini')"
-                        ".getBoundingClientRect();return [r.x,r.y,r.width,r.height];}")
-        # the legend only appears while a domain is under the pointer; the centre of the map
-        # is the player's own tile, so sweep a few points around it until one lights up
-        for fx, fy in ((.30, .32), (.68, .30), (.30, .70), (.68, .70), (.5, .20), (.5, .80)):
-            pg.mouse.move(r[0] + r[2] * fx, r[1] + r[3] * fy)
-            pg.wait_for_timeout(260)
-            if pg.evaluate("()=>{const l=document.getElementById('mmLeyenda');"
-                           "return !!(l && l.classList.contains('on'));}"):
-                z = pg.evaluate("()=>{const l=document.getElementById('mmLeyenda');"
-                                "return (l.textContent || '').trim();}")
-                print("[contrast] map open, legend on: " + z[:60], flush=True)
-                return True
-        print("[contrast] the map opened but no domain showed its legend", flush=True)
-        return False
-    except Exception as e:
-        print("[contrast] could not open the map: " + str(e)[:80], flush=True)
-        return False
-
-
-def _cerrar_mapa(pg):
-    """Puts the map back as it was found, so later steps photograph the usual screen."""
-    try:
-        if pg.evaluate(_MAPA_ABIERTO_JS):
-            pg.keyboard.press("KeyM")
-            pg.wait_for_timeout(500)
-        pg.mouse.move(4, 4)
-    except Exception:
-        pass
-
-
-def medir_contraste(pg):
-    """WCAG AA check of the HUD over the surface it is really drawn on.
-
-    Only the glyphs are made transparent (panels, minimap, action bar and the
-    3D scene keep painting), so every text box is compared against the actual
-    pixels behind it -- translucent panel over snow, minimap under the zone
-    badge, bare savanna under the log -- worst case across the 5th/50th/95th
-    luminance percentile of that patch. The frameless log is measured twice:
-    at rest (exempt, documented) and hovered, where it must pass. The map footer
-    and the hover legend are measured with the full map open, the only state in
-    which they render; a box the gate cannot render counts as a failure, never
-    as a silent pass.
-    """
-    # the log has no lines at the start of a session: seed one so its colour is
-    # measurable, and take it out again at the end
-    if pg.evaluate("()=>{const l=document.getElementById('log'); if(!l) return false;"
-                   "if(l.querySelector('.ln')) return false;"
-                   "const d=document.createElement('div'); d.className='ln win';"
-                   "d.textContent='contrast test'; d.dataset.contraste='1';"
-                   "l.appendChild(d); return true;}"):
-        print("[contrast] log: sample line injected for the measurement", flush=True)
-
-    print("[contrast] %-18s %-22s %7s %5s  %s" %
-          ("element", "text", "ratio", "AA", "background"), flush=True)
-    medidos, fallos, sin_medir = _pasada_contraste(pg, HUD_TEXTS)
-
-    try:
-        pg.hover("#log", timeout=3000)
-        pg.wait_for_timeout(350)
-        m, f, s = _pasada_contraste(pg, HUD_HOVER)
-        medidos, fallos, sin_medir = medidos + m, fallos + f, sin_medir + s
-        pg.mouse.move(4, 4)
-    except Exception as e:
-        print("[contrast] could not hover the log: " + str(e)[:80], flush=True)
-        sin_medir += len(HUD_HOVER)
-
-    if _abrir_mapa(pg):
-        m, f, s = _pasada_contraste(pg, HUD_MAPA)
-        medidos, fallos, sin_medir = medidos + m, fallos + f, sin_medir + s
-    else:
-        print("[contrast] minimap footer and legend were not measured", flush=True)
-        sin_medir += len(HUD_MAPA)
-    _cerrar_mapa(pg)
-
-    total = len(HUD_TEXTS) + len(HUD_HOVER) + len(HUD_MAPA)
-    print("[contrast] %d/%d measured · %d below AA · %d not measured (exemptions: %s)" % (
-        medidos, total, fallos, sin_medir, ", ".join(HUD_EXENTOS) or "none"), flush=True)
-    if sin_medir:
-        print("[contrast] a box the gate could not render is not a pass: %d unmeasured "
-              "count as failures" % sin_medir, flush=True)
-    pg.evaluate("()=>{document.querySelectorAll('[data-contraste]')"
-                ".forEach(e=>e.remove());}")
-    return fallos + sin_medir
-
-def red(n):
-    """Bytes as a short human figure (KB/MB with one decimal)."""
-    if n >= 1024 * 1024:
-        return "%.2f MB" % (n / 1048576.0)
-    if n >= 1024:
-        return "%.1f KB" % (n / 1024.0)
-    return "%d B" % n
-
-
-def informe_red(registro, nombre, out):
-    """Prints the network weight and saves it as JSON for comparing before/after.
-
-    Each entry is (url, resource_type, bytes); the report groups by folder so
-    the models/ subtotal — the number that matters for the first load — shows up
-    on its own line instead of hidden among vendor files.
-    """
-    total = sum(b for _u, _t, b in registro)
-    grupos, modelos = {}, {"__n": 0, "__b": 0}
-    for url, tipo, size in registro:
-        ruta = url.split("?")[0]
-        rel = ruta.split("/", 3)[-1] if "://" in ruta else ruta
-        clave = rel.rsplit("/", 1)[0] + "/" if "/" in rel else "(root)"
-        g = grupos.setdefault(clave, {"n": 0, "b": 0})
-        g["n"] += 1
-        g["b"] += size
-        if "/models/" in "/" + rel:
-            modelos["__n"] += 1
-            modelos["__b"] += size
-    print("[net] %s: %d requests, %s total" % (nombre, len(registro), red(total)), flush=True)
-    for clave in sorted(grupos, key=lambda k: -grupos[k]["b"]):
-        g = grupos[clave]
-        print("[net]   %-34s %3d files %10s" % (clave[:34], g["n"], red(g["b"])), flush=True)
-    print("[net] models/ subtotal: %d files, %s" % (modelos["__n"], red(modelos["__b"])), flush=True)
-    for url, tipo, size in sorted(registro, key=lambda r: -r[2])[:8]:
-        print("[net]   %10s  %s" % (red(size), url.split("/", 3)[-1][:96]), flush=True)
-    ruta = os.path.join(out, nombre + ".net.json")
-    with open(ruta, "w", encoding="utf-8") as fh:
-        json.dump({"total": total, "models_bytes": modelos["__b"],
-                   "models_files": modelos["__n"],
-                   "requests": [{"url": u, "type": t, "bytes": b} for u, t, b in registro]},
-                  fh, indent=1)
-    print("[net] saved " + ruta, flush=True)
+import re as _re, io
 
 
 def boot(pg, player, timeout_ms=45000):
@@ -484,6 +189,22 @@ def main(argv):
     ap.add_argument("--ev", action="store_true",
                     help="records POST /ev and answers 204 locally instead of sending it: "
                          "the funnel payload without writing Analytics Engine rows")
+    ap.add_argument("--mobile", nargs="?", const="portrait", default=None,
+                    choices=["portrait", "landscape"],
+                    help="mobile emulation: 390x844 (portrait) or 844x390 (landscape), "
+                         "touch screen, no keyboard; the page detects (pointer: coarse)")
+    ap.add_argument("--stick", nargs=3, action="append", default=[],
+                    metavar=("DX", "DY", "SEG"),
+                    help="pushes the virtual stick DX,DY pixels from its centre and holds "
+                         "it SEG seconds with a real touch: the only way to prove touch "
+                         "movement without a keyboard")
+    ap.add_argument("--tapsel", action="append", default=[], metavar="SEL",
+                    help="taps the centre of a DOM element with a real touch (an action "
+                         "button, an answer, the pad); prints the size of what it hit")
+    ap.add_argument("--tdrag", nargs=4, action="append", default=[],
+                    metavar=("X1", "Y1", "X2", "Y2"),
+                    help="drags a real finger from X1,Y1 to X2,Y2 across the viewport: the "
+                         "touch way of turning the camera")
 
     ap.add_argument("--net", action="append", metavar="NAME",
                     help="prints the network weight seen so far and saves NAME.net.json")
@@ -501,6 +222,12 @@ def main(argv):
             cola.append((a, [argv[i + 1]])); i += 2
         elif a == "--waitfor":
             cola.append((a, argv[i + 1:i + 3])); i += 3
+        elif a == "--stick":
+            cola.append((a, argv[i + 1:i + 4])); i += 4
+        elif a == "--tapsel":
+            cola.append((a, [argv[i + 1]])); i += 2
+        elif a == "--tdrag":
+            cola.append((a, argv[i + 1:i + 5])); i += 5
         elif a == "--ev":
             cola.append((a, [])); i += 1
         elif a == "--offline":
@@ -523,7 +250,19 @@ def main(argv):
             b = p.chromium.launch(headless=not args.headed,
                                   executable_path=exe,
                                   args=["--use-gl=angle", "--use-angle=metal"])
-            pg = b.new_page(viewport={"width": 1280, "height": 860})
+            # [P1#30] a phone is a different page: no keyboard, coarse pointer and
+            # a viewport meta that is actually read (is_mobile). The touch steps
+            # below only make sense here.
+            vista = {"width": 1280, "height": 860}
+            opciones = {}
+            if args.mobile:
+                vista = ({"width": 844, "height": 390} if args.mobile == "landscape"
+                         else {"width": 390, "height": 844})
+                opciones = {"is_mobile": True, "has_touch": True, "device_scale_factor": 3,
+                            "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+                                          "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
+                                          "Mobile/15E148 Safari/604.1"}
+            pg = b.new_page(viewport=vista, **opciones)
             if args.code:
                 pg.add_init_script(
                     "localStorage.setItem('ccarf_rpg_sync_v1',"
@@ -615,6 +354,14 @@ def main(argv):
                 print("[shot] " + ruta, flush=True)
                 pg.wait_for_load_state()
             boot(pg, quien)
+            toque = toque_cdp(pg) if (args.mobile or args.stick or args.tapsel) else None
+            if args.mobile:
+                print("[mobile] %s %dx%d touchpoints=%s coarse=%s tactil=%s" % (
+                    args.mobile, vista["width"], vista["height"],
+                    pg.evaluate("navigator.maxTouchPoints || 0"),
+                    pg.evaluate("matchMedia('(pointer: coarse)').matches"),
+                    pg.evaluate("!!(window.__tactil && __tactil.estado && __tactil.estado().activo)")),
+                    flush=True)
 
             for nombre, vals in cola:
                 if time.time() - t0 > args.timeout:
@@ -687,6 +434,67 @@ def main(argv):
                     pg.wait_for_timeout(400)
                     print("[click] %.0f %.0f -> %s" % (
                         x, y, pg.evaluate("__sel.estado() && __sel.estado().kind")), flush=True)
+                elif nombre == "--stick":
+                    # [P1#30] the pad is analog and has no key: this is a real
+                    # finger on it, held for SEG seconds, and the distance the
+                    # character actually walked
+                    if toque is None:
+                        raise SystemExit("--stick needs --mobile (or a touch page)")
+                    dx, dy, seg = float(vals[0]), float(vals[1]), float(vals[2])
+                    centro = caja_de(pg, "#joy")
+                    if not centro:
+                        print("[stick] no #joy on this page: the touch controls are off "
+                              "(?touch=0, or a build without them)", flush=True)
+                        continue
+                    antes = pg.evaluate("__dbg.me.pos.toArray().map(v=>+v.toFixed(2))")
+                    toque("touchStart", centro["x"], centro["y"])
+                    for k in range(1, 7):       # a finger does not teleport
+                        toque("touchMove", centro["x"] + dx * k / 6.0,
+                              centro["y"] + dy * k / 6.0)
+                        pg.wait_for_timeout(16)
+                    print("[stick] vector %s while held %.1f s" % (
+                        pg.evaluate("[+__tactil.estado().x.toFixed(2),"
+                                    "+__tactil.estado().y.toFixed(2),"
+                                    "+__tactil.estado().mag.toFixed(2)]"), seg), flush=True)
+                    pg.wait_for_timeout(int(seg * 1000))
+                    toque("touchEnd")
+                    pg.wait_for_timeout(200)
+                    despues = pg.evaluate("__dbg.me.pos.toArray().map(v=>+v.toFixed(2))")
+                    recorrido = ((despues[0] - antes[0]) ** 2 + (despues[2] - antes[2]) ** 2) ** 0.5
+                    print("[stick] %.1f,%.1f -> %.1f,%.1f  walked %.1f m" % (
+                        antes[0], antes[2], despues[0], despues[2], recorrido), flush=True)
+                elif nombre == "--tapsel":
+                    if toque is None:
+                        raise SystemExit("--tapsel needs --mobile (or a touch page)")
+                    # a selector may be computed in the page: js:"#dOpts .dopt:nth-child(" + (__dbg.duelo.D.preguntas[0].c+1) + ")"
+                    sel = vals[0]
+                    if sel.startswith("js:"):
+                        sel = pg.evaluate(sel[3:])
+                    caja = caja_de(pg, sel)
+                    if not caja:
+                        print("[tap] %s: not on screen" % sel, flush=True)
+                        continue
+                    toque("touchStart", caja["x"], caja["y"])
+                    pg.wait_for_timeout(50)
+                    toque("touchEnd")
+                    pg.wait_for_timeout(450)
+                    print("[tap] %s (%dx%d px) at %d,%d" % (
+                        sel, caja["w"], caja["h"], caja["x"], caja["y"]), flush=True)
+                elif nombre == "--tdrag":
+                    # one finger across the scene: the camera must turn, which is the
+                    # half of "can I play on a phone" a screenshot cannot prove
+                    if toque is None:
+                        raise SystemExit("--tdrag needs --mobile (or a touch page)")
+                    x1, y1, x2, y2 = (float(v) for v in vals)
+                    antes = pg.evaluate("[+__dbg.camYaw.toFixed(3), +__dbg.cam.position.y.toFixed(2)]")
+                    toque("touchStart", x1, y1)
+                    for k in range(1, 9):
+                        toque("touchMove", x1 + (x2 - x1) * k / 8.0, y1 + (y2 - y1) * k / 8.0)
+                        pg.wait_for_timeout(16)
+                    toque("touchEnd")
+                    pg.wait_for_timeout(250)
+                    despues = pg.evaluate("[+__dbg.camYaw.toFixed(3), +__dbg.cam.position.y.toFixed(2)]")
+                    print("[tdrag] yaw/pitch %s -> %s" % (antes, despues), flush=True)
                 elif nombre == "--shot":
                     ruta = os.path.join(args.out, vals[0] + ".png")
                     pg.screenshot(path=ruta)

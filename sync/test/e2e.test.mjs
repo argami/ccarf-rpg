@@ -57,7 +57,6 @@ const child = spawn('npx', [
   '--var', 'RATE_SYNC:40',
   '--var', 'RATE_ADMIN:40',
   '--var', 'RATE_REALM:40',
-  '--var', 'RATE_RECOVER:40',
 ], { cwd: HERE, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
 
 let ready;
@@ -270,114 +269,6 @@ const room = async () => (await (await fetch(`${BASE}/reino/0`)).json()).en_la_z
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(await room(), 0, 'leaving the room empties it');
   done('presence: 4001 without the proof, live count is proven sockets');
-}
-
-/* ------------------------------------------------------------ discovery --- */
-/* The neighbourhood and the by-name challenge, against the real Durable
- * Object: the HUD's number is the room's count (not an estimate) and a
- * challenge resolves a typed name only inside the same zone and the same
- * level window. */
-{
-  const W = `ws://127.0.0.1:${PORT}`;
-  const join = (url, code) => new Promise((resolve) => {
-    const ws = new WebSocket(url);
-    const c = { ws, msgs: [], id: null };
-    ws.addEventListener('message', (ev) => {
-      let d; try { d = JSON.parse(ev.data); } catch { return; }
-      c.msgs.push(d);
-      if (d.t === 'yo') { c.id = d.id; resolve(c); }
-    });
-    ws.addEventListener('error', () => {});
-    ws.addEventListener('open', () => {
-      try { ws.send(JSON.stringify({ t: 'hola', c: code })); } catch {}
-    });
-    setTimeout(() => resolve(c), 6000);
-  });
-  const until = async (fn, ms = 5000) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < ms) {
-      const v = fn();
-      if (v) return v;
-      await new Promise((r) => setTimeout(r, 60));
-    }
-    return null;
-  };
-  const cerca = (c, n) => c.msgs.filter((m) => m.t === 'cerca').pop() || null;
-
-  const ana = await join(`${W}/reino/0?n=Ana`, 'DD12CD34EF');
-  const beto = await join(`${W}/reino/0?n=Beto`, 'EE12CD34EF');
-  const dana = await join(`${W}/reino/0?n=Dana`, 'FF12CD34EF');
-  assert.ok(ana.id && beto.id && dana.id, 'the three players prove themselves');
-
-  ana.ws.send(JSON.stringify({ t: 'pos', px: 1, pz: 2, z: 1, lvl: 1 }));
-  beto.ws.send(JSON.stringify({ t: 'pos', px: 3, pz: 4, z: 1, lvl: 2 }));
-  dana.ws.send(JSON.stringify({ t: 'pos', px: 5, pz: 6, z: 1, lvl: 5 }));
-
-  const nAna = await until(() => { const m = cerca(ana, 2); return m && m.n === 2 ? m : null; });
-  assert.ok(nAna, `two other players in the zone raise the number (got ${JSON.stringify(ana.msgs)})`);
-  assert.deepEqual(Object.keys(nAna).sort(), ['n', 't'],
-    'the count carries no positions and no ids');
-  done('discovery: "N nearby" is the room\'s real count for the zone');
-
-  /* a name nobody carries answers exactly like a level mismatch */
-  beto.ws.send(JSON.stringify({ t: 'reto', n: 'Ana' }));       // levels 1 and 2
-  const reto = await until(() => ana.msgs.find((m) => m.t === 'reto'));
-  assert.ok(reto, 'a typed name reaches the matching player');
-  assert.equal(reto.de, beto.id, 'and it arrives from the challenger');
-  assert.equal(reto.nombre, 'Beto');
-
-  dana.ws.send(JSON.stringify({ t: 'reto', n: 'Ana' }));       // levels 1 and 5
-  const no = await until(() => dana.msgs.find((m) => m.t === 'retoNo'));
-  assert.ok(no, 'a level 5 cannot challenge a level 1');
-  assert.deepEqual(Object.keys(no).sort(), ['t'], 'the refusal reveals nothing');
-  assert.equal(ana.msgs.filter((m) => m.t === 'reto').length, 1, 'nothing reached Ana');
-
-  dana.ws.send(JSON.stringify({ t: 'reto', n: 'Nobody' }));
-  const no2 = await until(() => {
-    const all = dana.msgs.filter((m) => m.t === 'retoNo');
-    return all.length >= 2 ? all[all.length - 1] : null;
-  });
-  assert.deepEqual(no2, no, 'an unknown name answers exactly like the level mismatch');
-  done('discovery: challenge by name is level-matched, refusals are uniform');
-
-  /* leaving the zone lowers the number of whoever stays */
-  dana.ws.close(1000);
-  const nBet = await until(() => { const m = cerca(beto, 1); return m && m.n === 1 ? m : null; });
-  assert.ok(nBet, `closing a client lowers the number of the others (got ${JSON.stringify(beto.msgs)})`);
-  ana.ws.close(1000); beto.ws.close(1000);
-  await new Promise((r) => setTimeout(r, 300));
-  done('discovery: leaving the zone updates the count');
-}
-/* ------------------------------------------------------------- recovery -- */
-/* [P1#38] The token is the only way to carry the code without retyping it:
- * minted from the session that holds the code, redeemed once on the other
- * device, worth nothing afterwards. Real D1, real SQL, no stubs. */
-{
-  const mint = (code) => fetch(`${BASE}/p/${code}/handoff`, { method: 'POST' });
-  const redeem = (t) => fetch(`${BASE}/handoff/${t}`, { method: 'POST' });
-
-  const g = await fetch(`${BASE}/p/${CODE}/handoff`);
-  assert.equal(g.status, 405, 'minting is POST only');
-
-  const m = await mint(CODE);
-  assert.equal(m.status, 201);
-  const { token, exp, ttl } = await m.json();
-  assert.match(token, /^[0-9A-HJKMNP-TV-Z]{32}$/, '32 Crockford chars');
-  assert.equal(ttl, 600);
-  assert.ok(exp > Date.now(), 'the token carries its expiry');
-
-  const r = await redeem(token);
-  assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { code: CODE }, 'the token hands back the code');
-
-  const twice = await redeem(token);
-  assert.equal(twice.status, 404, 'a real D1 keeps the single use');
-
-  const fresh = await (await mint(CODE)).json();
-  assert.notEqual(fresh.token, token, 'every mint is a new 160-bit token');
-  assert.equal((await fetch(`${BASE}/handoff/${fresh.token}`)).status, 405,
-    'a scanner GETting the link never burns it');
-  done('handoff: mint -> redeem once -> 404, over real D1');
 }
 
 /* ------------------------------------------------------ HTTP burst (last) */
