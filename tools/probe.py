@@ -21,6 +21,11 @@ and run left to right.
   --reload          reloads the page and waits for the boot again (outbox flush)
   --peer ID         opens a second browser context (a second player) next to the
                     main one, for presence and PvP checks; --peer-js EXPR drives it
+  --peer-code CODE  seeds the peer's localStorage with that player code (the same
+                    player in another browser: daily streak / save recovery)
+  --sync URL        sends the game's worker traffic (RPGBASE) to that origin instead
+                    of production; used with a local `wrangler dev` so the review
+                    never touches the real D1 or writes real saves
   --puts            counts PUT requests to the sync worker from the start and prints
                     the running total on each --puts step (also one final line)
 
@@ -53,6 +58,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = {
@@ -191,6 +197,12 @@ def main(argv):
     ap.add_argument("--peer", action="append", metavar="ID",
                     help="opens a second browser context (a second player) next to the "
                          "main one, for presence and PvP checks")
+    ap.add_argument("--peer-code", default=None, metavar="CODE",
+                    help="seeds the peer's localStorage with that player code: the same "
+                         "player opened in another browser (daily streak, save recovery)")
+    ap.add_argument("--sync", default=None, metavar="URL",
+                    help="sends RPGBASE traffic to URL instead of production: with a local "
+                         "`wrangler dev`, the run never touches the real D1")
     ap.add_argument("--peer-js", action="append", default=[], metavar="EXPR",
                     help="evaluates an expression inside the peer page")
     ap.add_argument("--waitfor", action="append", nargs=2, default=[],
@@ -267,6 +279,37 @@ def main(argv):
                                           "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
                                           "Mobile/15E148 Safari/604.1"}
             pg = b.new_page(viewport=vista, **opciones)
+            # [P1#36] the worker's traffic can be pointed at a local `wrangler dev`
+            SYNC_ORIGEN = "https://ccarf-rpg-sync.ccarflashcards.workers.dev"
+            if args.sync:
+                destino = args.sync.rstrip("/")
+
+                def al_worker(route):
+                    """Forwards the call to the local worker. `continue_(url=...)` is
+                    refused across protocols (https -> http), so the request is made
+                    here and fulfilled: same bytes, same status, CORS included."""
+                    req = route.request
+                    url = destino + req.url[len(SYNC_ORIGEN):]
+                    datos = None if req.method in ("GET", "HEAD") else req.post_data_buffer
+                    cab = {k: v for k, v in req.headers.items()
+                           if k.lower() not in ("host", "content-length", "connection")}
+                    cab.setdefault("user-agent", "probe/1.0")
+                    try:
+                        pet = urllib.request.Request(url, data=datos, method=req.method, headers=cab)
+                        try:
+                            with urllib.request.urlopen(pet, timeout=20) as resp:
+                                cuerpo, estado, cabeceras = resp.read(), resp.status, resp.headers.items()
+                        except urllib.error.HTTPError as err:
+                            cuerpo, estado, cabeceras = err.read(), err.code, err.headers.items()
+                        fuera = {k: v for k, v in cabeceras
+                                 if k.lower() not in ("content-encoding", "content-length",
+                                                      "transfer-encoding", "connection")}
+                        route.fulfill(status=estado, headers=fuera, body=cuerpo)
+                    except Exception as e:
+                        print("[sync] %s %s -> %s" % (req.method, url, e), flush=True)
+                        route.fulfill(status=502, body="probe: local worker unreachable")
+
+                pg.route(SYNC_ORIGEN + "/**", al_worker)
             if args.code:
                 pg.add_init_script(
                     "localStorage.setItem('ccarf_rpg_sync_v1',"
@@ -390,6 +433,12 @@ def main(argv):
                         raise SystemExit("--peer opens a single second player")
                     ctx = b.new_context(viewport={"width": 1280, "height": 860})
                     ppg = ctx.new_page()
+                    if args.sync:
+                        ppg.route(SYNC_ORIGEN + "/**", al_worker)
+                    if args.peer_code:
+                        ppg.add_init_script(
+                            "localStorage.setItem('ccarf_rpg_sync_v1',"
+                            "JSON.stringify({code:%r,rev:0,last:Date.now()}))" % args.peer_code)
                     ppg.on("pageerror",
                            lambda e: errores.append("peer: " + str(e)[:200]))
                     ppg.goto(url, wait_until="load")
