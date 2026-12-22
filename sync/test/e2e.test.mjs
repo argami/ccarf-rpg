@@ -179,6 +179,40 @@ const done = (label) => console.log('[e2e] ' + label + ' OK');
   done('/ev 405 on GET, 204 on POST, 400 on a bad hash');
 }
 
+/* ---------------------------------------------------------------- /reto -- */
+/* [P1#36] The daily challenge's streak, through the real runtime and the real
+ * local D1 (the migration ran at boot): the day is the server's, the same day
+ * cannot be counted twice, and a claimed other day is refused. */
+{
+  const dia = new Date().toISOString().slice(0, 10);
+  const first = await fetch(`${BASE}/reto/${CODE}`);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { dia, hecho: false, racha: 0, ayer: '' });
+
+  const once = await fetch(`${BASE}/reto/${CODE}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dia }),
+  });
+  assert.equal(once.status, 200);
+  assert.deepEqual(await once.json(), { dia, hecho: true, nueva: true, racha: 1 });
+
+  const twice = await fetch(`${BASE}/reto/${CODE}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dia }),
+  });
+  assert.deepEqual(await twice.json(), { dia, hecho: true, nueva: false, racha: 1 },
+    'the same day cannot inflate the streak');
+
+  const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const otro = await fetch(`${BASE}/reto/${CODE}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dia: manana }),
+  });
+  assert.equal(otro.status, 409, 'a day the server does not own is refused');
+  assert.deepEqual(await otro.json(), { error: 'dia', dia });
+  done('/reto GET/POST through wrangler + local D1 (new, repeat, wrong day)');
+}
+
 /* ---------------------------------------------------------------- /podar -- */
 {
   const g = await fetch(`${BASE}/podar?k=${KEY}&ns=p`);
