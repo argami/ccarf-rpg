@@ -7,6 +7,9 @@
  *
  *   GET  /p/<code>                -> 200 {rev, ts, payload} | 404 {error:"empty"}
  *   PUT  /p/<code>  {rev,payload} -> 200 {rev, ts} | 409 {error:"conflict", rev}
+ *   POST /p/<code>/handoff        -> 201 {token, exp, ttl}   (recovery carrier)
+ *   POST /handoff/<token>         -> 200 {code} | 404 {error:"not found"}
+ *   POST /p/<code>/send {url}     -> 200 {ok, delivered}     (self-send to a channel)
  *   GET  /reino/<zona>  (Upgrade: websocket) -> the presence room (Durable Object)
  *   POST /err                     -> 204, one error report to the log + analytics
  *   GET  /stats?k=<STATS_KEY>     -> the kingdom's panel (&format=json for data)
@@ -41,9 +44,23 @@ const DATASET = "ccarf_rpg_sync";
  * it — a best-effort brake against hammering, not a WAF. The realm's socket
  * limits live in Reino (WS_* constants there). */
 
-const RATE_DEFAULTS = { sync: 60, realm: 30, admin: 30 }; // requests per minute
+const RATE_DEFAULTS = { sync: 60, realm: 30, admin: 30, recover: 10 }; // requests per minute
 const RATE_WINDOW_MS = 60000;
 const RATE_MAP_MAX = 5000;      // entries before expired buckets are pruned
+
+/** The one 429 the worker answers, so every budget looks the same to a client
+ *  and carries the window it has to wait out. */
+function demasiadas() {
+  return new Response(JSON.stringify({ error: "rate" }), {
+    status: 429,
+    headers: {
+      ...CORS,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "retry-after": String(RATE_WINDOW_MS / 1000),
+    },
+  });
+}
 
 /** Fixed window with TTL. The map is pruned when it grows past RATE_MAP_MAX
  *  so a flood of one request per IP can't grow it unbounded either. */
@@ -1362,6 +1379,13 @@ const ESQL = {
       "ON CONFLICT(code) DO UPDATE SET rev = excluded.rev, ts = excluded.ts, payload = excluded.payload " +
       "WHERE excluded.rev > partidas.rev",
     podarViejos: "DELETE FROM partidas WHERE ts < ?1",
+    // recovery tokens: a single-use carrier from the device that holds the
+    // code to the device that does not (migrations/0002_handoffs.sql)
+    mintHandoff: "INSERT INTO handoffs(token, code, ts, exp, used) VALUES(?1, ?2, ?3, ?4, NULL)",
+    readHandoff: "SELECT code, exp, used FROM handoffs WHERE token = ?",
+    useHandoff: "UPDATE handoffs SET used = ?1 WHERE token = ?2 AND used IS NULL AND exp > ?1",
+    lastHandoff: "SELECT ts FROM handoffs WHERE code = ? ORDER BY ts DESC LIMIT 1",
+    purgeHandoff: "DELETE FROM handoffs WHERE exp < ?1",
   },
 };
 
@@ -1469,6 +1493,155 @@ async function storeD1(ns, request, env, ctx, code) {
   return json({ error: "method not allowed" }, 405);
 }
 
+/* ------------------------------------------------------------- recovery --- */
+/* The code is the identity and the only credential, so losing the browser is
+ * losing the character. With accounts out of the picture (the code already is
+ * the identity), recovery cannot add an authority — it adds a *carrier*: the
+ * session that still holds the code mints a random, single-use, ten-minute
+ * token, and the other device redeems that token for the code.
+ *
+ * The shape is what keeps this from turning the code into a harvestable
+ * secret: minting needs the code (so only its owner can start the flow),
+ * redeeming needs the token (160 bits, never derived from the code), and no
+ * route takes an identifier and answers with a code. Failures all answer the
+ * same 404, so the pair is not an oracle for "does this code exist".
+ */
+
+const HANDOFF_ALF = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32, no I L O U
+const HANDOFF_LEN = 32;                                // 32 * 5 = 160 bits
+const HANDOFF_RE = /^[0-9A-HJKMNP-TV-Z]{32}$/;
+const HANDOFF_TTL_MS = 10 * 60 * 1000;                 // ten minutes to reach the other device
+const HANDOFF_MAX_URL = 300;
+const SEND_MIN_MS = 60 * 1000;                         // one self-send per code per minute
+const SEND_TIMEOUT_MS = 5000;
+const SITE_FALLBACK = "https://argami.github.io/ccarf-rpg/game.html";
+
+function handoffToken() {
+  const b = new Uint8Array(HANDOFF_LEN);
+  crypto.getRandomValues(b);
+  let t = "";
+  for (let i = 0; i < HANDOFF_LEN; i++) t += HANDOFF_ALF[b[i] & 31];  // 256 % 32 === 0: no bias
+  return t;
+}
+
+/** The code as the player reads it: XXXXX-XXXXX. */
+const agrupado = (code) => code.slice(0, 5) + "-" + code.slice(5);
+
+/** Where the one-tap link points. A var, so a preview deploy can send links
+ *  to itself instead of to production. */
+function siteUrl(env) {
+  const s = typeof env.SITE_URL === "string" ? env.SITE_URL.trim() : "";
+  return /^https:\/\/[^\s"']+$/.test(s) ? s : SITE_FALLBACK;
+}
+
+/** Why a self-send target is unusable, or null when it is fine. The fetch
+ *  leaves from Cloudflare's edge, so the target must be a public https host:
+ *  IP literals, credentials in the URL and local names are refused, and the
+ *  redirect is not followed either. */
+function urlProblema(u) {
+  if (!u) return "missing url";
+  if (u.length > HANDOFF_MAX_URL) return "url too long";
+  let p;
+  try { p = new URL(u); } catch (e) { return "bad url"; }
+  if (p.protocol !== "https:") return "https only";
+  if (p.username || p.password) return "no credentials in url";
+  const host = p.hostname.toLowerCase();
+  if (host.startsWith("[") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return "no ip literals";
+  if (host === "localhost" || !host.includes(".") ||
+      host.endsWith(".local") || host.endsWith(".localhost") || host.endsWith(".internal")) {
+    return "no local hosts";
+  }
+  return null;
+}
+
+/** Store one token row and sweep the expired ones (bounded: the table only
+ *  ever holds the tokens of the last ten minutes). */
+async function nuevoHandoff(env, code) {
+  const db = baseDe(env, "p");
+  if (!db) throw new Error("sin almacen");
+  const now = Date.now();
+  const token = handoffToken();
+  const exp = now + HANDOFF_TTL_MS;
+  await db.prepare(ESQL.p.mintHandoff).bind(token, code, now, exp).run();
+  await db.prepare(ESQL.p.purgeHandoff).bind(now).run().catch(() => {});
+  return { token, exp };
+}
+
+/** POST /p/<code>/handoff: the token the QR carries. */
+async function mintHandoff(env, ctx, request, code) {
+  let h;
+  try { h = await nuevoHandoff(env, code); }
+  catch (e) { return json({ error: "storage", detail: String((e && e.message) || e) }, 503); }
+  log(env, ctx, await hashCode(code), "rpg-handoff", 0, null, devOf(request), countryOf(request));
+  return json({ token: h.token, exp: h.exp, ttl: Math.round(HANDOFF_TTL_MS / 1000) }, 201);
+}
+
+/** POST /handoff/<token>: the other device's half. The single use is the
+ *  UPDATE's own condition, so two phones scanning the same QR at once cannot
+ *  both adopt the save. */
+async function redeemHandoff(env, ctx, request, token) {
+  if (!HANDOFF_RE.test(token)) return json({ error: "not found" }, 404);
+  const db = baseDe(env, "p");
+  if (!db) return json({ error: "sin almacen" }, 503);
+  let row = null;
+  try {
+    row = await db.prepare(ESQL.p.readHandoff).bind(token).first();
+    if (!row || row.used != null || Number(row.exp) <= Date.now()) return json({ error: "not found" }, 404);
+    const r = await db.prepare(ESQL.p.useHandoff).bind(Date.now(), token).run();
+    if (!r.meta || r.meta.changes !== 1) return json({ error: "not found" }, 404);
+  } catch (e) {
+    return json({ error: "storage", detail: String((e && e.message) || e) }, 503);
+  }
+  const code = String(row.code);
+  log(env, ctx, await hashCode(code), "rpg-handoff-use", 0, null, devOf(request), countryOf(request));
+  return json({ code });
+}
+
+/** POST /p/<code>/send {url}: mail the code (plus a one-tap link) to a channel
+ *  the player controls. The caller has to know the code, so this can never
+ *  fetch somebody else's; what the target answers is never relayed back, and a
+ *  dead channel is a `delivered:false`, not an error. */
+async function sendHandoff(env, ctx, request, code) {
+  let body = null;
+  try { body = await request.json(); } catch (e) {}
+  const url = body && typeof body.url === "string" ? body.url.trim() : "";
+  const problema = urlProblema(url);
+  if (problema) return json({ error: problema }, 400);
+  const db = baseDe(env, "p");
+  if (!db) return json({ error: "sin almacen" }, 503);
+  const now = Date.now();
+  let h;
+  try {
+    // this route fetches, so it must not become a relay anybody can drive
+    const last = await db.prepare(ESQL.p.lastHandoff).bind(code).first();
+    if (last && now - Number(last.ts) < SEND_MIN_MS) return demasiadas();
+    h = await nuevoHandoff(env, code);
+  } catch (e) {
+    return json({ error: "storage", detail: String((e && e.message) || e) }, 503);
+  }
+  let delivered = false;
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        app: "ccarf-rpg",
+        code: agrupado(code),
+        link: siteUrl(env) + "#r=" + h.token,
+        exp: h.exp,
+        note: "Tu código del Reino de las Cartas. Guarda este mensaje: es tu única llave.",
+      }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    delivered = !!r.ok;
+  } catch (e) {
+    delivered = false;
+  }
+  log(env, ctx, await hashCode(code), "rpg-handoff-send", 0, null, devOf(request), countryOf(request));
+  return json({ ok: true, delivered, exp: h.exp });
+}
+
 /** Inactivity pruning: D1 has no TTL, so it's deleted by hand. */
 async function podar(env, ns, dias = 180) {
   const db = baseDe(env, ns);
@@ -1491,22 +1664,17 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean);
 
     // rate limit per route group (sync: the save key space; realm: presence;
-    // admin: the key-gated panel and the KV migration routes). 429 answers
-    // carry the window in seconds so a polite client can back off.
-    const grupo = parts[0] === "reino" ? "realm"
+    // admin: the key-gated panel and the KV migration routes; recover: the
+    // mint/redeem pair and the self-send, which is the only route that fetches
+    // out). 429 answers carry the window in seconds so a polite client backs off.
+    const recuperando = parts[0] === "handoff" || (parts[0] === "p" && parts.length === 3);
+    const grupo = recuperando ? "recover"
+      : parts[0] === "reino" ? "realm"
       : (parts[0] === "stats" || parts[0] === "copiar" || parts[0] === "podar")
         ? "admin"
         : "sync";
     if (!rateLimpio(env, grupo, request)) {
-      return new Response(JSON.stringify({ error: "rate" }), {
-        status: 429,
-        headers: {
-          ...CORS,
-          "content-type": "application/json; charset=utf-8",
-          "cache-control": "no-store",
-          "retry-after": String(RATE_WINDOW_MS / 1000),
-        },
-      });
+      return demasiadas();
     }
 
     if (parts.length === 1 && parts[0] === "stats") {
@@ -1603,6 +1771,22 @@ export default {
       } catch (e) {
         return json({ error: String((e && e.message) || e), ns, paso: parts[0] }, 500);
       }
+    }
+
+    /* Recovery [P1#38]: accounts are out, so nothing here answers "give me the
+       code of X". The session that holds the code mints a token (handoff),
+       the other device redeems it once, and the self-send mails that pair to a
+       channel the player controls. */
+    if (parts[0] === "handoff" && parts.length === 2) {
+      if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+      return redeemHandoff(env, ctx, request, parts[1].toUpperCase());
+    }
+    if (parts[0] === "p" && parts.length === 3 && (parts[2] === "handoff" || parts[2] === "send")) {
+      if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+      const codigo = parts[1].toUpperCase();
+      if (!CODE_RE.test(codigo)) return json({ error: "bad code" }, 400);
+      return parts[2] === "handoff" ? mintHandoff(env, ctx, request, codigo)
+        : sendHandoff(env, ctx, request, codigo);
     }
 
     // one key space: p: = the RPG save

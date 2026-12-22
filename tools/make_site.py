@@ -10,9 +10,11 @@ The build takes no options: the only flags are -h/--help
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
+import struct
 
 import vendor_three
 
@@ -24,6 +26,21 @@ HERO = os.path.join(ROOT, "demo", "hero.jpg")
 
 # old URL -> new URL. Never delete an entry from this table.
 LEGACY = {"juego.html": "game.html"}
+
+
+def _extensions(path):
+    """extensionsUsed of a GLB, read from its JSON chunk (no dependencies)."""
+    data = open(path, "rb").read()
+    magic, _ver, total = struct.unpack("<III", data[:12])
+    if magic != 0x46546C67:
+        return []
+    off = 12
+    while off < total:
+        clen, ctype = struct.unpack("<II", data[off: off + 8])
+        if ctype == 0x4E4F534A:
+            return json.loads(data[off + 8: off + 8 + clen]).get("extensionsUsed") or []
+        off += 8 + clen + (-clen % 4)
+    return []
 
 REDIRECT = """<!doctype html>
 <meta charset="utf-8">
@@ -52,8 +69,18 @@ def main():
     missing = [r for r in refs if not os.path.exists(os.path.join(ROOT, "demo", "models", r))]
     if missing:
         raise SystemExit("missing referenced models: %s" % ", ".join(missing))
+    # a raw GLB would ship megabytes and silently undo the compression: the gate
+    # is here because this is the only place a model reaches the published site
+    sin_comprimir = [r for r in refs
+                     if "EXT_meshopt_compression" not in _extensions(os.path.join(ROOT, "demo", "models", r))]
+    if sin_comprimir:
+        raise SystemExit(
+            "uncompressed models in demo/models: %s\n"
+            "run: mise exec python@3.14.6 -- python tools/glb_optimize.py"
+            % ", ".join(sin_comprimir))
     for r in refs:
         shutil.copy2(os.path.join(ROOT, "demo", "models", r), os.path.join(SITE, "models", r))
+    peso_modelos = sum(os.path.getsize(os.path.join(SITE, "models", r)) for r in refs)
 
     open(os.path.join(SITE, "game.html"), "w", encoding="utf-8").write(html)
     open(os.path.join(SITE, "index.html"), "w", encoding="utf-8").write(
@@ -74,8 +101,8 @@ def main():
     for dp, dirs, fs in os.walk(SITE):
         dirs[:] = [d for d in dirs if d != ".git"]   # the Pages repo is not part of the site
         total += sum(os.path.getsize(os.path.join(dp, f)) for f in fs)
-    print("site/ ready: %d models, %d vendor files, %.1f MB"
-          % (len(refs), vendor_files, total / 1e6))
+    print("site/ ready: %d models (%.1f MB), %d vendor files, %.1f MB"
+          % (len(refs), peso_modelos / 1e6, vendor_files, total / 1e6))
 
 
 if __name__ == "__main__":
