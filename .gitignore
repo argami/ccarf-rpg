@@ -28,3 +28,6 @@ demo/.module.mjs
 
 # wrangler dev/test state (sync/)
 .wrangler/
+
+# raw models extracted for tools/compare_models.py (dev-only, never published)
+demo/_raw_models/

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<!-- build 2026-12-22 19:23 UTC -->
+<!-- build 2026-12-22 22:18 UTC -->
 <title>CCAR-F Arena — demo jugable (prototipo)</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1520;
@@ -851,6 +851,7 @@ SHA256SUMS.txt manifest at build time, before the files land in the serving root
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // ================= global errors: the last net =================
 // an exception nobody catches was a black screen with no signal at all.
 // From here both channels (uncaught error + unhandledrejection) report to
@@ -1514,6 +1515,8 @@ const DOM_COLOR = {1:'#d0654a',2:'#5b9bd5',3:'#9d7bd8',4:'#5ec27a',5:'#e0b64a'};
 
 // ---------------- characters: rigged pack
 const loader = new GLTFLoader();
+// models are meshopt-compressed (tools/glb_optimize.py): the decoder is mandatory
+loader.setMeshoptDecoder(MeshoptDecoder);
 const DATA = 'models/adv_knight.glb';
 // the pack models face +Z; the world reasons in -Z
 const GIRO = Math.PI;
@@ -1591,7 +1594,7 @@ const RADIO_CARGA = 330, RADIO_DESCARGA = 460;
 async function cargarModelo(id){
   if(MON_GLTF[id]) return MON_GLTF[id];
   if(!MON_PEND[id]){
-    MON_PEND[id] = new GLTFLoader().loadAsync(MON_SRC[id]).then(g=>{
+    MON_PEND[id] = loader.loadAsync(MON_SRC[id]).then(g=>{
       // the pack ships colours in very dark linear values: they are brightened once
       g.scene.traverse(o=>{
         if(o.isMesh && o.material && o.material.color){
@@ -2366,6 +2369,7 @@ function entrarAlReino(nombre){
   visMobs(true);
   visBots(true);
   if (!mundoListo) { construirMundo(); mundoListo = true; }
+  gestionarZonas();          // the zone you wake up in, and only that one
   zonaEtiqueta = 'D' + z.id + ' · ' + z.nombre.toUpperCase();
   syncHUD();
   ocultarCarga();
@@ -4385,7 +4389,7 @@ let first = true;
 
 function frame(){
   const dt = Math.min(clock.getDelta(), .05);
-  if(!SHOT && mundoListo) gestionarZonas();
+  if(!SHOT && mundoListo && jugando) gestionarZonas();   // nothing loads while the gate is up
   if(jugando && mundoListo && !GUARDIANES_OK) cargarGuardianes();
 
   // duel
@@ -6110,7 +6114,10 @@ addEventListener('resize', ()=>{
   rnd.setSize(W,H);
 });
 frame();
-gestionarZonas();
+// gestionarZonas() is NOT called here: with the avatar still at the plaza every
+// zone centre is inside RADIO_CARGA and the gate would download the whole map.
+// It runs from the first frame of entrarAlReino(), where the player already stands
+// in the zone they wake up in.
 
 // capture mode: a single stable frame
 if(SHOT){ setTimeout(()=>{ rnd.render(scene,cam); window.__READY__=true; }, 60); }
