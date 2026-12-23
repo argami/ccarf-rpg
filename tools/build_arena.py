@@ -15,6 +15,8 @@ import shutil
 
 import vendor_three
 
+import pwa
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "demo/ccarf-arena-demo.html")
 UM_SRC = os.path.join(ROOT, "assets/quaternius/um")
@@ -569,7 +571,7 @@ async function cargarMonstruos(){
 """
     out = out[:start] + new_mobs + out[end:]
 
-    import inns_patch, item_bank_patch, lazy_models, plaza_patch, river_patch, chargen_patch, lazy_world, log_patch, fantasy_patch, adventurers_patch, no_bots, save_patch, recovery_patch, collide_patch, river_ground_patch, mobs_territory_patch, world_rules_patch, zones_geo_patch, presence_patch, pvp_patch, minimap_patch, health_patch, castle_patch, control_patch, mobs_double_patch, selection_patch, hud_patch, duel_patch, confirm_patch, pvp_exit_patch, contact_patch, aggro_patch, review_patch, loading_patch, action_bar_patch, discovery_patch, gl_patch, death_patch, touch_patch, first_minute_patch, milestones_patch, language_patch, startup_fallback_patch, errors_patch, stats_data_patch, stats_patch, weight_patch, progress_patch, misses_patch, combat_tuning_patch
+    import inns_patch, item_bank_patch, lazy_models, plaza_patch, river_patch, chargen_patch, lazy_world, log_patch, fantasy_patch, adventurers_patch, no_bots, save_patch, recovery_patch, collide_patch, river_ground_patch, mobs_territory_patch, world_rules_patch, zones_geo_patch, presence_patch, pvp_patch, minimap_patch, health_patch, castle_patch, control_patch, mobs_double_patch, selection_patch, hud_patch, duel_patch, confirm_patch, pvp_exit_patch, contact_patch, aggro_patch, review_patch, loading_patch, action_bar_patch, discovery_patch, gl_patch, death_patch, touch_patch, first_minute_patch, milestones_patch, language_patch, startup_fallback_patch, errors_patch, stats_data_patch, stats_patch, weight_patch, progress_patch, misses_patch, combat_tuning_patch, pwa_patch
     # 0) POOL -> generated from the single content source (content/item-bank.json)
     import item_bank_patch
     out = item_bank_patch.apply(out)
@@ -618,6 +620,7 @@ async function cargarMonstruos(){
     out = touch_patch.apply(out)
     out = language_patch.apply(out)
     out = combat_tuning_patch.apply(out)
+    out = pwa_patch.apply(out)
     out = loading_patch.apply(out)
     out = startup_fallback_patch.apply(out)
     out = errors_patch.apply(out)
@@ -635,6 +638,10 @@ async function cargarMonstruos(){
 
     # the demo root serves the same import map as site/: vendor first, then HTML
     vendor_files = vendor_three.publish(os.path.join(ROOT, "demo/vendor/three"))
+    # [P1#33] the demo root is served by tools/probe.py, so it carries the same
+    # manifest and icons as site/: an installable page in dev too, and no 404
+    pwa_files = pwa.publish(os.path.join(ROOT, "demo"))
+    print("pwa -> demo (%d files)" % pwa_files)
     print("vendor three -> demo/vendor/three (%d files)" % vendor_files)
 
     open(os.path.join(ROOT, "demo/_build_check.txt"), "w").write("ok")

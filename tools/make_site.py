@@ -16,6 +16,8 @@ import re
 import shutil
 import struct
 
+import pwa
+
 import vendor_three
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,13 +98,15 @@ def main():
         print("warning: demo/hero.jpg is missing (the landing page will have no image)")
 
     vendor_files = vendor_three.publish(os.path.join(SITE, "vendor", "three"))
+    # [P1#33] the second visit installs: manifest + icons, still no service worker
+    pwa_files = pwa.publish(SITE)
 
     total = 0
     for dp, dirs, fs in os.walk(SITE):
         dirs[:] = [d for d in dirs if d != ".git"]   # the Pages repo is not part of the site
         total += sum(os.path.getsize(os.path.join(dp, f)) for f in fs)
-    print("site/ ready: %d models (%.1f MB), %d vendor files, %.1f MB"
-          % (len(refs), peso_modelos / 1e6, vendor_files, total / 1e6))
+    print("site/ ready: %d models (%.1f MB), %d vendor files, %d pwa files, %.1f MB"
+          % (len(refs), peso_modelos / 1e6, vendor_files, pwa_files, total / 1e6))
 
 
 if __name__ == "__main__":
