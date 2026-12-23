@@ -56,6 +56,15 @@ jobs:
           test -s site/vendor/three/addons/libs/meshopt_decoder.module.js
           ! grep -q unpkg.com site/game.html
 
+      # The i18n gate is its own step on purpose: inside a multi-command run
+      # block, `set -e` ignores the failure of a command in an AND-OR list that
+      # is not the last one, so a mid-script `a && b` line would let the publish
+      # continue after a checker failure. As the only line of this step, its
+      # exit status is the step's exit status and a failure stops the deploy.
+      # The self-test guards the checker, the run guards the page.
+      - name: Check i18n coverage
+        run: python3 tools/check_i18n.py --self-test && python3 tools/check_i18n.py
+
       - name: Fetch gh-pages
         uses: actions/checkout@v4
         with:
