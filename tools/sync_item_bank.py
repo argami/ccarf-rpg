@@ -9,6 +9,7 @@ fails when the two drift, so a content change in the deck without a re-sync is c
   python tools/sync_item_bank.py --deck ../ccar-f --check  # only report
 """
 import argparse
+import json
 import os
 import sys
 
@@ -38,11 +39,26 @@ def main(argv=None):
         return 1
     text = item_bank.dump_bank(bank)
 
+    # This script writes the master-only bank. A bank that declares ingested sources (tools/ingest.py)
+    # would lose them here, so refuse instead of overwriting content that came from another pipeline.
+    current = ""
+    if os.path.exists(args.out):
+        with open(args.out, encoding="utf-8") as fh:
+            current = fh.read()
+    declared = 0
+    if current:
+        try:
+            declared = item_bank.ingested_count(json.loads(current))
+        except (ValueError, KeyError):
+            declared = 0
+    if declared:
+        print("sync: REFUSED — %s declares %d ingested item(s) from tools/ingest.py and this script "
+              "writes the master-only bank; run tools/ingest.py --deck %s (with its --source flags) "
+              "or run it without sources to drop the ingested items on purpose"
+              % (os.path.relpath(args.out, item_bank.ROOT), declared, args.deck))
+        return 1
+
     if args.check:
-        current = ""
-        if os.path.exists(args.out):
-            with open(args.out, encoding="utf-8") as fh:
-                current = fh.read()
         if current != text:
             print("sync: DRIFT — %s is not what the master projects; run it without --check"
                   % os.path.relpath(args.out, item_bank.ROOT))

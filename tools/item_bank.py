@@ -17,13 +17,20 @@ import json
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BANK_PATH = os.path.join(ROOT, "content/item-bank.json")
+# $CCARF_BANK lets a build or a test point at another bank (a scale run, a candidate import)
+# without touching the committed file.
+BANK_PATH = os.environ.get("CCARF_BANK") or os.path.join(ROOT, "content/item-bank.json")
 
 LETTERS = "ABCD"
 DOMAINS = (1, 2, 3, 4, 5)
 ITEM_KEYS = ("id", "domain", "subdomain", "scenario", "question", "options", "correct",
              "why_correct_es")
 META_KEYS = ("source", "source_sha256", "source_items", "items", "projection", "generator")
+
+# The pool is what ships to the browser, so there is a ceiling on it: past this size the page stops
+# being a page and becomes a download. tools/ingest.py refuses a bank that would exceed it and never
+# trims questions to fit. Measured: 2,301 items at the real items' weight are ~2.1 MB of pool.
+MAX_POOL_BYTES = 3_000_000
 
 SOURCE = "argami/ccarflashcards:cards/cards.json"
 GENERATOR = "tools/sync_item_bank.py"
@@ -139,9 +146,20 @@ def validate_bank(bank, path=BANK_PATH):
     if meta["items"] != len(items):
         fail("_meta says %r items, the file holds %d — regenerate with %s"
              % (meta["items"], len(items), GENERATOR))
-    if meta["source_items"] < len(items):
-        fail("_meta says the master holds %r items, fewer than the %d served"
-             % (meta["source_items"], len(items)))
+    ingested = meta.get("ingested") or []
+    if not isinstance(ingested, list):
+        fail("_meta.ingested is not a list")
+    declared = 0
+    for record in ingested:
+        if not isinstance(record, dict) or "source" not in record or "items" not in record:
+            fail("_meta.ingested entry without 'source' and 'items': %r" % (record,))
+        declared += int(record["items"])
+    master_items = len(items) - declared
+    if master_items < 0:
+        fail("_meta.ingested declares %d items but the file holds %d" % (declared, len(items)))
+    if meta["source_items"] < master_items:
+        fail("_meta says the master holds %r items, fewer than the %d it projects"
+             % (meta["source_items"], master_items))
     if len(str(meta["source_sha256"])) != 64:
         fail("_meta.source_sha256 is not a sha256 of the master")
     seen = set()
@@ -173,6 +191,16 @@ def load_bank(path=BANK_PATH):
         bank = json.load(fh)
     validate_bank(bank, path)
     return bank
+
+
+def ingested_count(bank):
+    """How many items the bank appends after the master projection (declared in _meta.ingested)."""
+    return sum(int(record.get("items", 0)) for record in (bank["_meta"].get("ingested") or []))
+
+
+def master_part(bank):
+    """The items the flashcards master projects: the prefix ingestion never touches."""
+    return bank["items"][:len(bank["items"]) - ingested_count(bank)]
 
 
 # --- bank -> page -----------------------------------------------------------

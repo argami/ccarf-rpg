@@ -97,7 +97,7 @@ def compare_pool(pool, bank):
 
 
 def compare_master(bank, deck):
-    """Every difference between the vendored bank and the flashcards master."""
+    """Every difference between the vendored bank's master projection and the flashcards master."""
     cards_path = os.path.join(deck, "cards/cards.json")
     if not os.path.exists(cards_path):
         return ["no such file: %s" % cards_path]
@@ -111,9 +111,10 @@ def compare_master(bank, deck):
     with open(cards_path, encoding="utf-8") as fh:
         cards = json.load(fh)
     expected = [item_bank.project_card(card) for card in cards if item_bank.is_servable(card)]
-    got = bank["items"]
+    got = item_bank.master_part(bank)
     if len(got) != len(expected):
-        findings.append("the bank serves %d items, the master offers %d — run %s --deck %s"
+        findings.append("the bank serves %d master items, the master offers %d — run %s --deck %s "
+                        "(ingested items must be declared in _meta.ingested)"
                         % (len(got), len(expected), item_bank.GENERATOR, deck))
     for index, (have, want) in enumerate(zip(got, expected)):
         if have == want:

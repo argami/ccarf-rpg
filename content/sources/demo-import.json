@@ -1,0 +1,92 @@
+[
+  {
+    "id": "DEMO-001",
+    "domain": "D2",
+    "subdomain": "2.3",
+    "scenario": "A support agent calls a tool that deletes rows before the user has confirmed the filter. The deletion runs, and the transcript shows the tool call only after the fact.",
+    "question": "Which change stops the agent from deleting rows nobody confirmed?",
+    "options": [
+      "Log the deletion and keep the current flow.",
+      "Make the delete tool require the confirmed filter as an argument and refuse without it.",
+      "Ask the model to be careful in the system prompt.",
+      "Retry the deletion with a wider filter."
+    ],
+    "correct": 2,
+    "why": "A tool that refuses to act without the confirmed argument keeps the guarantee in code, not in the model's goodwill."
+  },
+  {
+    "id": "DEMO-002",
+    "domain": 4,
+    "subdomain": "4.1",
+    "scenario": "An extraction job returns valid JSON for 94 % of documents; the rest come back as prose and crash the downstream loader.",
+    "question": "What is the most robust fix for the 6 % that do not parse?",
+    "options": {
+      "A": "Raise the temperature so the model varies its output.",
+      "B": "Validate the output against a schema, feed the validation error back and retry with a bounded budget.",
+      "C": "Strip the loader's parser and accept prose.",
+      "D": "Ignore the failing documents."
+    },
+    "correct": "B",
+    "why_correct_es": "The schema check turns a silent failure into a retry with the error in context, and the budget stops the loop."
+  },
+  {
+    "id": "DEMO-003",
+    "domain": 5,
+    "subdomain": "5.2",
+    "scenario": "A team runs the same eval on every commit; the score moves by two points between runs of identical code.",
+    "question": "What should the team fix before trusting a two-point regression?",
+    "options": {
+      "A": "Nothing: two points is always a real regression.",
+      "B": "Average the score over many runs and report a confidence interval.",
+      "C": "Run the eval once, but on a bigger model.",
+      "D": "Remove the failing cases from the eval."
+    },
+    "correct": "B",
+    "why_correct_es": "A score with sampling noise needs an interval before a small delta means anything."
+  },
+  {
+    "id": "DEMO-004",
+    "domain": 1,
+    "subdomain": "1.4",
+    "scenario": "An agent keeps the whole conversation in context, so the token count grows until every call is rejected for length.",
+    "question": "Which change keeps the conversation inside the budget without losing the task?",
+    "options": {
+      "A": "Summarise the oldest turns and keep the tool results that still matter.",
+      "B": "Drop the oldest turns silently.",
+      "C": "Raise the model's max tokens.",
+      "D": "Ask the user to repeat the task."
+    },
+    "correct": "A",
+    "why_correct_es": "Summarising keeps the thread while the relevant tool results stay available."
+  },
+  {
+    "id": "DEMO-005",
+    "domain": 4,
+    "subdomain": "4.1",
+    "scenario": "An extraction job returns valid JSON for 94 % of documents; the rest come back as prose and crash the downstream loader.",
+    "question": "  What is the most robust fix for the 6 % that do not parse?  ",
+    "options": {
+      "A": "Raise the temperature so the model varies its output.",
+      "B": "Validate the output against a schema, feed the validation error back and retry with a bounded budget.",
+      "C": "Strip the loader's parser and accept prose.",
+      "D": "Ignore the failing documents."
+    },
+    "correct": "b",
+    "why_correct_es": "Same item as DEMO-002 with the whitespace and the case of the answer changed, to prove the dedupe catches it."
+  },
+  {
+    "id": "DEMO-006",
+    "domain": "D5",
+    "subdomain": "5.2",
+    "scenario": "A team runs the same eval on every commit; the score moves by two points between runs of identical code.",
+    "question": "What should the team fix before trusting a two-point regression?",
+    "options": {
+      "A": "Nothing: two points is always a real regression.",
+      "B": "Average the score over many runs and report a confidence interval.",
+      "C": "Run the eval once, but on a bigger model.",
+      "D": "Remove the failing cases from the eval."
+    },
+    "correct": "B",
+    "why_correct_es": "A different explanation for the same question: still a duplicate, so DEMO-003 wins."
+  }
+]
