@@ -83,10 +83,11 @@ SHARED = {
     # never painted - the copy around it ('sin repasar', the link text) is
     # translated, and the runtime translator already leaves the attribute alone
     'repaso',
-    # the challenge/search button and the identity-key fragments (#41/#42):
-    # 'busca' paints nothing (the literals carry it inside ^-joined keys); the
-    # copy around them ('busca tu primera criatura') is translated
-    'busca', 
+    # discovery search-panel token: DOM ids #busca/#buscaN/#buscaOk/#buscaNo,
+    # never rendered as copy. The literals only appear as $('busca') and inside
+    # the ^-joined windows; every painted word around them ('busca tu primera
+    # criatura') is its own literal and is translated.
+    'busca',
 }
 
 # Spanish-only words that the dictionary does not exercise by itself; grows via
